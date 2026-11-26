@@ -2852,7 +2852,8 @@ const PlanApp = (() => {
   const GOOGLE_SCOPE='https://www.googleapis.com/auth/calendar.events';
   let db=null;
   let state={tasks:[],imports:[],dailyScores:[],exams:[],settings:[],activeTaskId:null,calendarDate:dateKey(new Date()),reviewDate:dateKey(new Date()),progressImportId:'all',importCtx:null};
-  let googleSync={token:null,expiresAt:0,client:null,busy:false,deleting:false,timer:null,debounce:null,status:'disconnected',message:''};
+  const GOOGLE_POLL_MS = 5000;
+  let googleSync={token:null,expiresAt:0,client:null,busy:false,deleting:false,timer:null,pending:false,retryAt:0,failures:0,status:'disconnected',message:''};
 
   function dateKey(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
   function keyDate(k){const [y,m,d]=String(k).split('-').map(Number);return new Date(y,m-1,d);}
@@ -2877,6 +2878,27 @@ const PlanApp = (() => {
   function del(store,key){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
   function bulkPut(store,vals){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite'),s=tx.objectStore(store);vals.forEach(v=>s.put(v));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
   async function reload(){[state.tasks,state.imports,state.dailyScores,state.exams,state.settings]=await Promise.all(['tasks','imports','dailyScores','exams','settings'].map(all));state.activeTaskId=state.tasks.find(t=>t.timer?.state==='running')?.id||null;}
+  function saveSyncedTask(task, originalUpdatedAt, pushed = false) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('tasks', 'readwrite');
+      const store = tx.objectStore('tasks');
+      const read = store.get(task.id);
+      let saved = false;
+      read.onsuccess = () => {
+        const current = read.result;
+        if (!current) return; // The task was deleted while Google was responding.
+        if (current.updated_at === originalUpdatedAt) {
+          store.put(task);
+          saved = true;
+        } else if (pushed) {
+          // Keep the newer local edit, but remember which version Google received.
+          store.put({...current, google_sync:task.google_sync});
+        }
+      };
+      tx.oncomplete = () => resolve(saved);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
   function setting(key,fallback=''){return state.settings.find(x=>x.key===key)?.value??fallback;}
   async function setSetting(key,value){await put('settings',{key,value});const i=state.settings.findIndex(x=>x.key===key);if(i>=0)state.settings[i]={key,value};else state.settings.push({key,value});return value;}
   function importName(imp){return imp?.name||String(imp?.filename||'Imported calendar').replace(/\.[^.]+$/,'');}
@@ -2923,7 +2945,7 @@ const PlanApp = (() => {
   }
   async function googleApi(path,options={}){
     if(!googleConnected())throw new Error('Google Calendar connection expired. Connect again.');
-    const response=await fetch(`https://www.googleapis.com/calendar/v3${path}`,{...options,headers:{Authorization:`Bearer ${googleSync.token}`,'Content-Type':'application/json',...(options.headers||{})}});
+    const response=await fetch(`https://www.googleapis.com/calendar/v3${path}`,{cache:'no-store',signal:AbortSignal.timeout(20000),...options,headers:{Authorization:`Bearer ${googleSync.token}`,'Content-Type':'application/json',...(options.headers||{})}});
     if(response.status===401){googleSync.token=null;googleSync.status='expired';throw new Error('Google Calendar connection expired. Connect again.');}
     if(response.status===204)return null;
     const data=await response.json().catch(()=>({}));if(!response.ok){const error=new Error(data?.error?.message||`Google Calendar request failed (${response.status}).`);error.status=response.status;throw error;}return data;
@@ -2965,36 +2987,85 @@ const PlanApp = (() => {
   }
   function waitForGoogleSyncIdle(){return new Promise((resolve,reject)=>{const started=Date.now(),check=()=>{if(!googleSync.busy)return resolve();if(Date.now()-started>60000)return reject(new Error('Google Calendar is still syncing. Please try deleting the calendar again.'));setTimeout(check,100);};check();});}
   async function syncGoogleCalendar(showToast=true){
-    if(googleSync.busy||googleSync.deleting)return;if(!googleConnected()){if(showToast)toast('Connect Google Calendar first.');return;}
-    googleSync.busy=true;googleSync.status='syncing';googleSync.message='Syncing…';if(location.hash==='#settings')renderSettings();
+    if(!googleConnected()){if(showToast)toast('Connect Google Calendar first.');return;}
+    if(googleSync.busy||googleSync.deleting){googleSync.pending=true;return;}
+    googleSync.busy=true;
+    googleSync.pending=false;
     try{
       await flushGoogleDeletions();const events=await listFishyGoogleEvents(),byId=new Map(events.map(e=>[e.id,e])),byTask=new Map();events.forEach(e=>{const id=e.extendedProperties?.private?.fishyTaskId;if(id&&(!byTask.has(id)||new Date(e.updated)>new Date(byTask.get(id).updated)))byTask.set(id,e);});
-      let pushed=0,pulled=0;
-      for(const t of state.tasks){
-        const sync=t.google_sync||{};let event=byTask.get(t.id)||byId.get(sync.event_id);if(!event&&sync.event_id)event=await getLinkedGoogleEvent(t);const localChanged=!sync.local_updated||new Date(t.updated_at||0)>new Date(sync.local_updated||0),remoteChanged=!!event&&(!sync.remote_updated||new Date(event.updated||0)>new Date(sync.remote_updated||0));
+      let pushed=0,pulled=0,metadataChanged=false;
+      for(const t of await all('tasks')){
+        if(googleSync.deleting)break;
+        const originalUpdatedAt=t.updated_at;
+        const sync=t.google_sync||{};
+        const localChanged=!sync.local_updated||new Date(t.updated_at||0)>new Date(sync.local_updated||0);
+        let event=byId.get(sync.event_id)||byTask.get(t.id);
+        if(!event&&sync.event_id&&(!sync.deleted||localChanged))event=await getLinkedGoogleEvent(t);
+        const remoteChanged=!!event&&(!sync.remote_updated||
+          (event.status==='cancelled'&&!sync.deleted)||new Date(event.updated||0)>new Date(sync.remote_updated||0));
         if(event?.status==='cancelled'){
           const restoreFromFishyy=localChanged&&(sync.deleted||new Date(t.updated_at||0)>new Date(event.updated||0));
-          if(restoreFromFishyy){const created=await googleApi(`/calendars/${encodeURIComponent(googleCalendarId())}/events`,{method:'POST',body:JSON.stringify(taskToGoogleEvent(t))});t.google_sync={event_id:created.id,calendar_id:googleCalendarId(),remote_updated:created.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:false};await put('tasks',t);pushed++;continue;}
-          if(remoteChanged){t.status=t.status===STATUS.DONE?t.status:STATUS.SKIP;t.history=t.history||[];t.history.push({id:uid('evt'),type:'google_calendar_deleted',at:nowISO()});t.updated_at=nowISO();t.google_sync={...sync,event_id:event.id,calendar_id:googleCalendarId(),remote_updated:event.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:true};await put('tasks',t);pulled++;}continue;
+          if(restoreFromFishyy){const created=await googleApi(`/calendars/${encodeURIComponent(googleCalendarId())}/events`,{method:'POST',body:JSON.stringify(taskToGoogleEvent(t))});t.google_sync={event_id:created.id,calendar_id:googleCalendarId(),remote_updated:created.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:false};await saveSyncedTask(t,originalUpdatedAt,true);pushed++;continue;}
+          if(remoteChanged){t.status=t.status===STATUS.DONE?t.status:STATUS.SKIP;t.history=t.history||[];t.history.push({id:uid('evt'),type:'google_calendar_deleted',at:nowISO()});t.updated_at=nowISO();t.google_sync={...sync,event_id:event.id,calendar_id:googleCalendarId(),remote_updated:event.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:true};if(await saveSyncedTask(t,originalUpdatedAt))pulled++;}continue;
         }
         if(sync.deleted&&!localChanged)continue;
-        if(!event){const created=await googleApi(`/calendars/${encodeURIComponent(googleCalendarId())}/events`,{method:'POST',body:JSON.stringify(taskToGoogleEvent(t))});t.google_sync={event_id:created.id,calendar_id:googleCalendarId(),remote_updated:created.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:false};await put('tasks',t);pushed++;continue;}
+        if(!event){const created=await googleApi(`/calendars/${encodeURIComponent(googleCalendarId())}/events`,{method:'POST',body:JSON.stringify(taskToGoogleEvent(t))});t.google_sync={event_id:created.id,calendar_id:googleCalendarId(),remote_updated:created.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:false};await saveSyncedTask(t,originalUpdatedAt,true);pushed++;continue;}
         const preferRemote=remoteChanged&&(!localChanged||new Date(event.updated||0)>=new Date(t.updated_at||0));
-        if(preferRemote){const changed=googleEventChangesTask(t,event);if(changed){t.history=t.history||[];t.history.push({id:uid('evt'),type:localChanged?'google_calendar_conflict_resolved':'google_calendar_updated',at:nowISO(),google_event_id:event.id});t.updated_at=nowISO();pulled++;}t.google_sync={event_id:event.id,calendar_id:googleCalendarId(),remote_updated:event.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:false};await put('tasks',t);}
-        else if(localChanged){const updated=await googleApi(`/calendars/${encodeURIComponent(googleCalendarId())}/events/${encodeURIComponent(event.id)}`,{method:'PATCH',body:JSON.stringify(taskToGoogleEvent(t))});t.google_sync={event_id:event.id,calendar_id:googleCalendarId(),remote_updated:updated.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:false};await put('tasks',t);pushed++;}
-        else if(sync.event_id!==event.id){t.google_sync={event_id:event.id,calendar_id:googleCalendarId(),remote_updated:event.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:false};await put('tasks',t);}
+        if(preferRemote){const changed=googleEventChangesTask(t,event);if(changed){t.history=t.history||[];t.history.push({id:uid('evt'),type:localChanged?'google_calendar_conflict_resolved':'google_calendar_updated',at:nowISO(),google_event_id:event.id});t.updated_at=nowISO();}t.google_sync={event_id:event.id,calendar_id:googleCalendarId(),remote_updated:event.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:false};if(await saveSyncedTask(t,originalUpdatedAt)){metadataChanged=true;if(changed)pulled++;}}
+        else if(localChanged){const updated=await googleApi(`/calendars/${encodeURIComponent(googleCalendarId())}/events/${encodeURIComponent(event.id)}`,{method:'PATCH',body:JSON.stringify(taskToGoogleEvent(t))});t.google_sync={event_id:event.id,calendar_id:googleCalendarId(),remote_updated:updated.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:false};await saveSyncedTask(t,originalUpdatedAt,true);pushed++;}
+        else if(sync.event_id!==event.id){t.google_sync={event_id:event.id,calendar_id:googleCalendarId(),remote_updated:event.updated,local_updated:t.updated_at,synced_at:nowISO(),deleted:false};if(await saveSyncedTask(t,originalUpdatedAt))metadataChanged=true;}
       }
-      await setSetting('google_last_sync',nowISO());await reload();googleSync.status='connected';googleSync.message=`Synced ${pushed} to Google and ${pulled} to Fishyy.`;renderCurrent();if(showToast)toast(googleSync.message);
-    }catch(e){googleSync.status='error';googleSync.message=e.message||'Google Calendar sync failed.';if(showToast)toast(googleSync.message);if(location.hash==='#settings')renderSettings();}
-    finally{googleSync.busy=false;}
+      await setSetting('google_last_sync',nowISO());
+      googleSync.retryAt=0;
+      googleSync.failures=0;
+      googleSync.status='connected';
+      googleSync.message=`Synced ${pushed} to Google and ${pulled} to Fishyy.`;
+      if(pushed||pulled||metadataChanged)await reload();
+      if(pulled&&location.hash!=='#settings')renderCurrent();
+      if(showToast)toast(googleSync.message);
+    }catch(e){
+      googleSync.failures++;
+      googleSync.retryAt=Date.now()+Math.min(60000,GOOGLE_POLL_MS*2**googleSync.failures);
+      googleSync.status='error';
+      googleSync.message=e.message||'Google Calendar sync failed.';
+      if(showToast)toast(googleSync.message);
+    }finally{
+      googleSync.busy=false;
+      const status=document.getElementById('google-sync-status');
+      if(status)status.textContent=googleSyncStatusText();
+      if(googleSync.pending&&!googleSync.deleting&&googleConnected()&&Date.now()>=googleSync.retryAt){
+        void syncGoogleCalendar(false);
+      }
+    }
   }
-  function queueGoogleSync(){if(!googleConnected()||setting('google_auto_sync',true)===false)return;clearTimeout(googleSync.debounce);googleSync.debounce=setTimeout(()=>syncGoogleCalendar(false),900);}
-  function startGoogleAutoSync(){clearInterval(googleSync.timer);googleSync.timer=setInterval(()=>{if(googleConnected()&&setting('google_auto_sync',true)!==false)syncGoogleCalendar(false);},60000);}
+  function queueGoogleSync(){
+    if(!googleConnected()||setting('google_auto_sync',true)===false)return;
+    googleSync.pending=true;
+    if(!googleSync.busy&&!googleSync.deleting&&Date.now()>=googleSync.retryAt)void syncGoogleCalendar(false);
+  }
+  function startGoogleAutoSync(){
+    clearInterval(googleSync.timer);
+    googleSync.timer=setInterval(()=>{
+      if(!googleConnected()){
+        const status=document.getElementById('google-sync-status');
+        if(status)status.textContent=googleSyncStatusText();
+        return;
+      }
+      if(!googleSync.busy&&(googleSync.pending||!document.hidden))queueGoogleSync();
+    },GOOGLE_POLL_MS);
+  }
+  function googleSyncStatusText(){
+    const last=setting('google_last_sync','');
+    const message=googleSync.token&&!googleConnected()?'Google Calendar connection expired. Reconnect to resume sync.':
+      googleSync.message||(googleConnected()?'Connected':'Not connected');
+    return message+(last?` · Last successful sync ${new Date(last).toLocaleString()}`:'');
+  }
   function waitForGoogleIdentity(){return new Promise((resolve,reject)=>{const started=Date.now(),check=()=>{if(window.google?.accounts?.oauth2)return resolve();if(Date.now()-started>10000)return reject(new Error('Google sign-in could not load. Check your connection and content blockers.'));setTimeout(check,100);};check();});}
   async function saveGoogleConfig(){
     const clientId=document.getElementById('google-client-id')?.value.trim(),calendarId=document.getElementById('google-calendar-id')?.value.trim()||'primary',auto=!!document.getElementById('google-auto-sync')?.checked;
     if(!clientId){toast('Enter a Google OAuth client ID.');return;}
     const clientChanged=clientId!==setting('google_client_id',''),calendarChanged=calendarId!==googleCalendarId();
+    if(calendarChanged||clientChanged)await waitForGoogleSyncIdle();
     if(calendarChanged){
       for(const t of state.tasks){
         await queueGoogleDeletion(t);
@@ -3005,7 +3076,7 @@ const PlanApp = (() => {
     await reload();
     if(clientChanged){googleSync.token=null;googleSync.client=null;googleSync.status='disconnected';}
     renderSettings();
-    if(calendarChanged&&googleConnected()&&auto)queueGoogleSync();
+    if(auto)queueGoogleSync();
     toast(calendarChanged?'Calendar changed. Old Fishyy events will be removed and recreated in the new calendar on sync.':'Google Calendar settings saved.');
   }
   async function connectGoogle(){
@@ -3197,7 +3268,7 @@ const PlanApp = (() => {
   }
 
   function renderImport(){document.getElementById('plan-import').innerHTML=`<div class="plan-kicker">Local spreadsheet import</div><h1 class="plan-title">Add a study calendar</h1><p class="plan-sub">Each Excel or CSV timetable is saved as its own calendar. Existing calendars and their progress remain available from the Progress page.</p><label class="import-drop"><input id="plan-file" type="file" accept=".xlsx,.xls,.csv" onchange="PlanApp.handleFile(this.files[0])"><strong>Choose Excel or CSV</strong><span>.xlsx, .xls, or .csv · nothing is uploaded</span></label>${state.imports.length?`<div class="plan-card"><h2>Saved calendars</h2>${state.imports.slice().sort((a,b)=>b.imported_at.localeCompare(a.imported_at)).map(i=>`<div class="plan-task" style="grid-template-columns:1fr auto"><div><b>${safe(importName(i))}</b><div class="plan-sub">${safe(i.filename)} · ${safe(i.source_sheet)} · ${i.row_count} tasks · ${new Date(i.imported_at).toLocaleString()}</div></div><div class="plan-actions"><button class="pbtn" onclick="PlanApp.setProgressCalendar('${i.id}');location.hash='analytics'">View progress</button><button class="pbtn danger" onclick="PlanApp.deleteImport('${i.id}')">Delete from Fishyy + Google</button></div></div>`).join('')}</div>`:''}`;}
-  function renderSettings(){const last=setting('google_last_sync',''),connected=googleConnected();document.getElementById('plan-settings').innerHTML=`<div class="plan-kicker">Accounts & data</div><h1 class="plan-title">Sync and backup</h1><p class="plan-sub">Fishyy remains local-first. Google Calendar access is optional and used only when you connect it.</p><div class="plan-card"><h2>Google Calendar — two-way sync</h2><p class="privacy-note">Imported blocks are created as Google Calendar events. Moving, resizing, or renaming a synced event updates Fishyy; Fishyy edits update Google. Automatic sync runs every minute while this page is open and the temporary Google connection is active.</p><div class="mapping-grid"><div class="field"><label>Google OAuth web client ID</label><input id="google-client-id" value="${safe(setting('google_client_id',''))}" placeholder="123…apps.googleusercontent.com"></div><div class="field"><label>Calendar ID</label><input id="google-calendar-id" value="${safe(setting('google_calendar_id','primary'))}" placeholder="primary"></div></div><label class="privacy-note" style="display:block;margin:.7rem 0"><input id="google-auto-sync" type="checkbox" ${setting('google_auto_sync',true)!==false?'checked':''}> Sync automatically while Fishyy is open</label><p class="privacy-note">Enable the Google Calendar API, create a Web OAuth client, and add this site's exact origin to its authorized JavaScript origins. Use <b>primary</b> for the signed-in account's main calendar.</p><div class="plan-actions"><button class="pbtn" onclick="PlanApp.saveGoogleConfig()">Save settings</button><button class="pbtn primary" onclick="PlanApp.connectGoogle()">${connected?'Reconnect':'Connect Google Calendar'}</button><button class="pbtn" ${connected?'':'disabled'} onclick="PlanApp.syncGoogleCalendar()">Sync now</button>${connected?`<button class="pbtn danger" onclick="PlanApp.disconnectGoogle()">Disconnect</button>`:''}</div><p class="plan-sub" style="margin-top:.8rem"><b>Status:</b> ${safe(googleSync.message||(connected?'Connected':'Not connected'))}${last?` · Last successful sync ${safe(new Date(last).toLocaleString())}`:''}</p></div><div class="settings-grid"><div class="plan-card"><h2>Portable backup</h2><p class="privacy-note">Includes study tasks, Google event links, original/current plans, timer segments, completion records, daily scores, exams, settings, and legacy Fishyy sessions. OAuth access tokens are never stored.</p><div class="plan-actions"><button class="pbtn primary" onclick="PlanApp.exportBackup()">Export backup</button><label class="pbtn" style="cursor:pointer">Import backup<input type="file" accept=".json" style="display:none" onchange="PlanApp.importBackup(this.files[0])"></label></div></div><div class="plan-card"><h2>Privacy & storage</h2><p class="privacy-note">Plan data stays in IndexedDB. When connected, only synced study-block fields are sent to the selected Google Calendar; no token is persisted.</p><button class="pbtn danger" onclick="PlanApp.clearPlanData()">Clear plan data</button></div></div><div class="plan-card"><h2>Deployment</h2><p class="privacy-note">Google OAuth requires an authorized HTTPS or localhost origin, so Calendar sync does not work when index.html is opened directly as a file. Core tracking remains offline-capable.</p></div>`;}
+  function renderSettings(){const connected=googleConnected();document.getElementById('plan-settings').innerHTML=`<div class="plan-kicker">Accounts & data</div><h1 class="plan-title">Sync and backup</h1><p class="plan-sub">Fishyy remains local-first. Google Calendar access is optional and used only when you connect it.</p><div class="plan-card"><h2>Google Calendar — two-way sync</h2><p class="privacy-note">Imported blocks are created as Google Calendar events. Moving, resizing, or renaming a synced event updates Fishyy; Fishyy edits update Google. Fishyy sends edits immediately and checks Google for changes every five seconds while this tab is visible and connected.</p><div class="mapping-grid"><div class="field"><label>Google OAuth web client ID</label><input id="google-client-id" value="${safe(setting('google_client_id',''))}" placeholder="123…apps.googleusercontent.com"></div><div class="field"><label>Calendar ID</label><input id="google-calendar-id" value="${safe(setting('google_calendar_id','primary'))}" placeholder="primary"></div></div><label class="privacy-note" style="display:block;margin:.7rem 0"><input id="google-auto-sync" type="checkbox" ${setting('google_auto_sync',true)!==false?'checked':''}> Sync automatically while Fishyy is open</label><p class="privacy-note">Enable the Google Calendar API, create a Web OAuth client, and add this site's exact origin to its authorized JavaScript origins. Use <b>primary</b> for the signed-in account's main calendar.</p><div class="plan-actions"><button class="pbtn" onclick="PlanApp.saveGoogleConfig()">Save settings</button><button class="pbtn primary" onclick="PlanApp.connectGoogle()">${connected?'Reconnect':'Connect Google Calendar'}</button><button class="pbtn" ${connected?'':'disabled'} onclick="PlanApp.syncGoogleCalendar()">Sync now</button>${connected?`<button class="pbtn danger" onclick="PlanApp.disconnectGoogle()">Disconnect</button>`:''}</div><p class="plan-sub" style="margin-top:.8rem"><b>Status:</b> <span id="google-sync-status">${safe(googleSyncStatusText())}</span></p></div><div class="settings-grid"><div class="plan-card"><h2>Portable backup</h2><p class="privacy-note">Includes study tasks, Google event links, original/current plans, timer segments, completion records, daily scores, exams, settings, and legacy Fishyy sessions. OAuth access tokens are never stored.</p><div class="plan-actions"><button class="pbtn primary" onclick="PlanApp.exportBackup()">Export backup</button><label class="pbtn" style="cursor:pointer">Import backup<input type="file" accept=".json" style="display:none" onchange="PlanApp.importBackup(this.files[0])"></label></div></div><div class="plan-card"><h2>Privacy & storage</h2><p class="privacy-note">Plan data stays in IndexedDB. When connected, only synced study-block fields are sent to the selected Google Calendar; no token is persisted.</p><button class="pbtn danger" onclick="PlanApp.clearPlanData()">Clear plan data</button></div></div><div class="plan-card"><h2>Deployment</h2><p class="privacy-note">Google OAuth requires an authorized HTTPS or localhost origin, so Calendar sync does not work when index.html is opened directly as a file. Core tracking remains offline-capable.</p></div>`;}
   function renderCurrent(){
     const requested=(location.hash||'#timer').slice(1);
     const planViews=new Set(['today','calendar','review','analytics','import','settings']);
@@ -3306,16 +3377,16 @@ const PlanApp = (() => {
   async function saveRecordEdit(id){const t=taskById(id);if(!t||!isSameDayResult(t)){closeModal();toast('Completed results can only be edited on the same day.');return;}const pct=Math.max(0,Math.min(100,Number(document.getElementById('edit-pct').value))),actual=Math.max(0,Number(document.getElementById('edit-actual').value)),note=document.getElementById('edit-note').value.trim(),remaining=document.getElementById('edit-remaining').value.trim(),before={completion_percentage:t.completion_percentage,actual_seconds:Math.round(focusedSeconds(t)),remaining_note:t.remaining_note||''};t.timer=t.timer||{state:'finished',accumulated_seconds:0,paused_seconds:0,running_since:null,segments:[]};t.completion_percentage=pct;t.timer.accumulated_seconds=actual*60;t.actual_seconds=actual*60;t.actual_minutes=actual;t.remaining_note=remaining;t.status=pct===100?STATUS.DONE:STATUS.PART;await saveTask(t,'record_correction',{before,after:{completion_percentage:pct,actual_seconds:actual*60,remaining_note:remaining},note});closeModal();toast('Task result updated.');}
   async function reopenTask(id){const t=taskById(id);if(!t||!isSameDayResult(t)){closeModal();toast('Tasks can only be reopened on the day they were recorded.');return;}const previous={status:t.status,completion_percentage:completionOf(t),finished_at:t.timer?.finished_at||t.actual_finish||null};t.timer=t.timer||{state:'finished',accumulated_seconds:Number(t.actual_seconds)||0,paused_seconds:0,running_since:null,segments:[]};t.timer.state='paused';t.timer.running_since=null;t.timer.finished_at=null;t.timer.paused_at=nowISO();t.actual_finish=null;t.status=STATUS.RUN;await saveTask(t,'reopened',previous);closeModal();toast('Task reopened. Resume it whenever you are ready.');}
   function futureSlot(t,startTomorrow=true){const d=new Date();if(startTomorrow)d.setDate(d.getDate()+1);let best=null;for(let i=0;i<14;i++){const k=dateKey(d),load=tasksOn(k).reduce((a,x)=>a+plannedMinutes(x),0);if(!best||load<best.load)best={date:k,load};if(load+plannedMinutes(t)<=360)break;d.setDate(d.getDate()+1);}return best.date;}
-  async function cloneForward(t,newDate,kind){const n=structuredClone(t);n.id=uid('task');n.date=newDate;n.import_id=t.import_id;n.carried_from=t.id;n.status=STATUS.NOT;n.completion_percentage=0;n.actual_seconds=0;n.actual_minutes=0;n.actual_start=null;n.actual_finish=null;n.paused_seconds=0;n.google_sync=null;n.timer={state:'idle',accumulated_seconds:0,paused_seconds:0,running_since:null,started_at:null,finished_at:null,segments:[]};n.created_at=nowISO();n.updated_at=n.created_at;n.history=[{id:uid('evt'),type:kind,at:n.created_at,from_task:t.id,from_date:t.date}];taskAudit(t,`${kind}_created`,{new_task_id:n.id,new_date:newDate});await bulkPut('tasks',[t,n]);await reload();renderCurrent();queueGoogleSync();return n;}
+  async function cloneForward(t,newDate,kind,startTime){const n=structuredClone(t);n.id=uid('task');n.date=newDate;if(startTime){n.planned_start=startTime;n.planned_end=plannedEndTime(startTime,plannedMinutes(n));}n.import_id=t.import_id;n.carried_from=t.id;n.status=STATUS.NOT;n.completion_percentage=0;n.actual_seconds=0;n.actual_minutes=0;n.actual_start=null;n.actual_finish=null;n.paused_seconds=0;n.google_sync=null;n.timer={state:'idle',accumulated_seconds:0,paused_seconds:0,running_since:null,started_at:null,finished_at:null,segments:[]};n.created_at=nowISO();n.updated_at=n.created_at;n.history=[{id:uid('evt'),type:kind,at:n.created_at,from_task:t.id,from_date:t.date}];taskAudit(t,`${kind}_created`,{new_task_id:n.id,new_date:newDate});await bulkPut('tasks',[t,n]);await reload();renderCurrent();queueGoogleSync();return n;}
   async function carryForward(id){const t=taskById(id),k=futureSlot(t);await cloneForward(t,k,'carry_forward');toast(`Carried forward to ${dayTitle(k)}. The original day was not changed.`);}
   function reschedule(id){const t=taskById(id),suggest=futureSlot(t);modal(`<h2>Reschedule unfinished task</h2><p class="plan-sub">A new block will be created; ${safe(dayTitle(t.date))} remains incomplete in Plan vs Reality.</p><div class="mapping-grid"><div class="field"><label>New date</label><input id="res-date" type="date" min="${dateKey(new Date())}" value="${suggest}"></div><div class="field"><label>Start time</label><input id="res-time" type="time" value="${safe(t.planned_start||'')}" ></div></div><div class="plan-actions"><button class="pbtn" onclick="PlanApp.closeModal()">Cancel</button><button class="pbtn primary" onclick="PlanApp.confirmReschedule('${id}')">Create rescheduled block</button></div>`);}
-  async function confirmReschedule(id){const t=taskById(id),k=document.getElementById('res-date').value,time=document.getElementById('res-time').value;if(!k){toast('Choose a date.');return;}const n=await cloneForward(t,k,'rescheduled');if(time){n.planned_start=time;if(n.planned_start&&plannedMinutes(n)){const [h,m]=time.split(':').map(Number),end=h*60+m+plannedMinutes(n);n.planned_end=`${String(Math.floor(end/60)%24).padStart(2,'0')}:${String(end%60).padStart(2,'0')}`;n.updated_at=nowISO();await put('tasks',n);await reload();}}closeModal();renderCurrent();queueGoogleSync();}
+  async function confirmReschedule(id){const t=taskById(id),k=document.getElementById('res-date').value,time=document.getElementById('res-time').value;if(!k){toast('Choose a date.');return;}await cloneForward(t,k,'rescheduled',time);closeModal();}
   async function markComplete(id){const t=taskById(id);t.completion_percentage=100;t.status=STATUS.DONE;t.actual_finish=t.actual_finish||nowISO();await saveTask(t,'marked_complete',{note:'Marked complete without adding timer time'});}
   async function skipTask(id){if(!confirm('Skip this task? It will remain visible in review and receive 0% completion.'))return;const t=taskById(id);t.completion_percentage=0;t.status=STATUS.SKIP;await saveTask(t,'skipped');}
   async function deleteImport(id){
     const imp=state.imports.find(i=>i.id===id),tasks=state.tasks.filter(t=>taskBelongsToImport(t,imp));
     if(!imp||!confirm(`Delete the calendar “${importName(imp)}” and its ${tasks.length} task${tasks.length===1?'':'s'} from Fishyy and Google Calendar? Recorded timer history for these tasks will also be removed.`))return;
-    googleSync.deleting=true;clearTimeout(googleSync.debounce);
+    googleSync.deleting=true;
     try{
       await waitForGoogleSyncIdle();
       await queueGoogleImportDeletion(imp,tasks);

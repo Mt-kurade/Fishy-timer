@@ -102,7 +102,7 @@ To configure Google Cloud:
 4. Add Fishyy's exact HTTPS origin (for example, its GitHub Pages origin) or local development origin to **Authorized JavaScript origins**.
 5. Paste the resulting `*.apps.googleusercontent.com` client ID into Fishyy's Data view.
 
-Google sign-in does not work when `index.html` is opened through `file://`; serve it from HTTPS or `http://localhost`. OAuth access tokens stay in memory and are never included in backups. Because this remains a static, local-first app, automatic reconciliation runs every minute while Fishyy is open and connected, and also runs after local edits, imports, focus, and reconnect. A persistent background sync while the page is closed would require a backend that securely stores refresh credentials.
+Google sign-in requires HTTPS or `http://localhost`. OAuth access tokens stay in memory and are never included in backups. With automatic sync enabled and Google connected, Fishyy sends saved edits immediately and checks for Google-side changes every five seconds while the tab is visible. It also checks when you return to the tab or regain your connection. Network delays and Google API errors can extend that interval. Google-initiated push and sync while Fishyy is closed require a backend.
 
 ## Why this exists
 
