@@ -47,3 +47,27 @@ test('all palettes define the complete visual colour contract', () => {
     for (const key of required.slice(1)) assert.match(palette[key], /^#[0-9a-f]{6}$/i);
   }
 });
+
+test('daily backgrounds stay light and palette text stays readable', () => {
+  const {DAILY_PALETTES, hexToRgb} = loadThemeHelpers();
+  function luminance(hex) {
+    const {r, g, b} = hexToRgb(hex);
+    const linear = [r, g, b].map(value => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  }
+  for (const palette of DAILY_PALETTES) {
+    for (const background of ['bg', 'surface']) {
+      const light = luminance(palette[background]);
+      assert.ok(light >= 0.75, `${palette.name} ${background} should be light`);
+      for (const foreground of ['text', 'dim', 'muted', 'accent', 'danger']) {
+        const contrast = (light + 0.05) / (luminance(palette[foreground]) + 0.05);
+        assert.ok(contrast >= 4.5, `${palette.name} ${foreground} on ${background}: ${contrast.toFixed(2)}:1`);
+      }
+    }
+    const buttonContrast = (luminance(palette.accent2) + 0.05) / (luminance(palette.text) + 0.05);
+    assert.ok(buttonContrast >= 4.5, `${palette.name} primary button: ${buttonContrast.toFixed(2)}:1`);
+  }
+});

@@ -14,7 +14,7 @@
   } catch {}
 </script>
 <style>
-  :root{--bowl-bg:#060606;--bowl-surface:#111;--bowl-text:#f2f2f2;--bowl-dim:#767676;--bowl-muted:#484848;--bowl-accent:#a0a0a0;--bowl-accent2:#606060;--bowl-danger:#c04040;}
+  :root{--bowl-bg:#e3f7f5;--bowl-surface:#f7fefd;--bowl-text:#283247;--bowl-dim:#4f596c;--bowl-muted:#5b6174;--bowl-accent:#146c65;--bowl-accent2:#7ccfc4;--bowl-danger:#a3314b;--bowl-line:color-mix(in srgb,var(--bowl-accent) 35%,transparent);color-scheme:light;}
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
   /* Fully transparent page — only the clipped bowl ellipse is visible.
@@ -37,7 +37,7 @@
     clip-path: ellipse(48% 44.1% at 50% 54.1%);
   }
 
-  /* Dark radial fill — only visible inside the clipped shape */
+  /* Tinted radial fill — only visible inside the clipped shape */
   #bowl-bg {
     position: absolute; inset: 0;
     background: radial-gradient(ellipse 88% 84% at 50% 56%,
@@ -48,8 +48,6 @@
   #bowl-fish { position: absolute; inset: 0; overflow: hidden; }
   .bf {
     position: absolute;
-    color: var(--bowl-accent);
-    opacity: .52;
     font-family: 'Courier New', monospace;
     white-space: pre; line-height: 1.2;
     pointer-events: none; user-select: none;
@@ -83,7 +81,7 @@
     gap: 5px;
   }
 
-  /* Clock — dominant, large, glowing white */
+  /* Clock */
   .clock {
     font-family: 'Times New Roman', Times, serif;
     font-size: 5.4rem; font-weight: 700;
@@ -112,13 +110,13 @@
 
   .btns { display: flex; gap: 8px; margin-top: 10px; position: relative; z-index: 2; }
   .bb {
-    background: none; border: 1px solid rgba(255,255,255,0.13);
+    background: none; border: 1px solid var(--bowl-line);
     color: var(--bowl-dim); font-family: 'Times New Roman', serif;
     font-size: 0.62rem; letter-spacing: 0.09em; text-transform: uppercase;
     padding: 6px 14px; cursor: pointer; transition: all 0.12s;
   }
   .bb:hover  { border-color: var(--bowl-accent); color: var(--bowl-text); }
-  .bb.bp     { border-color: var(--bowl-accent2); color: var(--bowl-accent); }
+  .bb.bp     { background:var(--bowl-accent2); border-color:var(--bowl-accent); color:var(--bowl-text); }
   .bb:disabled { opacity: 0.13; cursor: not-allowed; }
   .bb.red:hover { border-color: var(--bowl-danger); color: var(--bowl-danger); }
 
@@ -126,8 +124,8 @@
   #close-btn {
     position: absolute; top: 15%; right: 14%; z-index: 10;
     background: color-mix(in srgb, var(--bowl-bg) 82%, transparent);
-    border: 1px solid rgba(255,255,255,0.13);
-    color: #505050; font-family: 'Courier New', monospace;
+    border: 1px solid var(--bowl-line);
+    color: var(--bowl-dim); font-family: 'Courier New', monospace;
     font-size: 0.6rem; width: 24px; height: 24px;
     display: flex; align-items: center; justify-content: center;
     cursor: pointer; transition: all 0.12s; line-height: 1;
@@ -136,11 +134,11 @@
 
   /* Lap-name modal */
   #lap-ovl {
-    position: absolute; inset: 0; background: rgba(0,0,0,0.93);
+    position: absolute; inset: 0; background: rgba(40,50,71,.32);
     z-index: 20; display: none; align-items: center; justify-content: center;
   }
   .lm {
-    background: var(--bowl-surface); border: 1px solid rgba(255,255,255,0.15);
+    background: var(--bowl-surface); border: 1px solid var(--bowl-line);
     padding: 1rem 1.3rem; width: 240px;
   }
   .lm h3 { font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase;
@@ -149,13 +147,13 @@
             letter-spacing: 0.06em; font-family: 'Times New Roman', serif; }
   .lm p span { color: var(--bowl-accent); }
   .lm input {
-    width: 100%; background: rgba(255,255,255,0.04);
-    border: 1px solid rgba(255,255,255,0.14);
+    width: 100%; background: var(--bowl-bg);
+    border: 1px solid var(--bowl-line);
     color: var(--bowl-text); font-family: 'Times New Roman', serif; font-size: 0.58rem;
     padding: 6px 8px; outline: none; margin-bottom: 0.8rem; letter-spacing: 0.04em;
   }
-  .lm input:focus { border-color: #666; }
-  .lm input::placeholder { color: #282828; }
+  .lm input:focus { border-color: var(--bowl-accent); }
+  .lm input::placeholder { color: var(--bowl-dim); }
   .lm-acts { display: flex; gap: 5px; justify-content: flex-end; }
 </style>
 </head>
@@ -201,7 +199,7 @@
 
     <!-- Outer edge ring — coincides with clip-path so border = bowl boundary -->
     <ellipse cx="220" cy="238" rx="211" ry="194"
-             fill="none" stroke="rgba(175,175,175,0.19)" stroke-width="2"/>
+             fill="none" stroke="var(--bowl-line)" stroke-width="2"/>
 
     <!-- Sheen overlays (clipped) -->
     <ellipse cx="220" cy="238" rx="211" ry="194" fill="url(#shL)" clip-path="url(#bClip)"/>
@@ -213,11 +211,11 @@
 
     <!-- Open rim at top of bowl -->
     <ellipse cx="220" cy="70" rx="152" ry="21"
-             fill="none" stroke="rgba(195,195,195,0.35)" stroke-width="2"/>
+             fill="none" stroke="var(--bowl-line)" stroke-width="2"/>
     <ellipse cx="220" cy="70" rx="152" ry="21" fill="url(#rimG)" opacity="0.82"/>
     <!-- Inner rim shadow (glass wall depth) -->
     <ellipse cx="220" cy="75" rx="134" ry="13"
-             fill="rgba(0,0,0,0.21)" stroke="rgba(255,255,255,0.05)" stroke-width="0.7"/>
+             fill="var(--bowl-line)" stroke="rgba(255,255,255,0.05)" stroke-width="0.7"/>
 
     <!-- Rim-to-body glass wall curves (left & right) -->
     <path d="M 68,70 Q 64,77 68,90"   stroke="rgba(255,255,255,0.17)" stroke-width="1.6" fill="none"/>
@@ -266,6 +264,7 @@
 
 </div><!-- #bowl-root -->
 
+<script src="fish-colors.js"></script>
 <script>
 /*
  * SYNC STRATEGY — single source of truth lives in the MAIN PAGE.
@@ -399,6 +398,8 @@ const bowlFish = [
 ];
 const bents = []; let bframe = 0;
 
+const nextBowlFishColor = createFishColorCycle();
+
 function spawnBF() {
   const sky  = document.getElementById('bowl-fish');
   const spec = bowlFish[Math.floor(Math.random() * bowlFish.length)];
@@ -406,8 +407,9 @@ function spawnBF() {
   const frames = fr ? spec.r : spec.l;
   const el = document.createElement('div');
   el.className = 'bf'; el.textContent = frames[0];
+  el.style.color = nextBowlFishColor();
   el.style.fontSize = `${(Math.random() * 0.28 + 0.60).toFixed(2)}rem`;
-  el.style.opacity  = (Math.random() * 0.22 + 0.42).toFixed(2);
+  el.style.opacity  = (Math.random() * 0.16 + 0.68).toFixed(2);
   const yp = Math.random() * 50 + 20;   // 20%–70% of height
   let xp = fr ? 112 : -18;
   el.style.top = yp + '%'; el.style.left = xp + '%';
