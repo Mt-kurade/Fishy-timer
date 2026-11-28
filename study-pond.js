@@ -2,10 +2,17 @@ const POND_GOAL_SECONDS = 3 * 3600;
 const POND_PELLET_SECONDS = 30 * 60;
 const POND_STORAGE_KEY = 'fishyy_study_pond_v2';
 const POND_STARTERS = ['Koi','Rainbow trout'];
-const POND_SHOP = {
-  common:{hours:2,fish:['Bluegill','Zebra danio','Bronze corydoras']},
-  special:{hours:3,fish:['Fantail goldfish','Kuhli loach','Discus','Freshwater angelfish','Hillstream loach','Bristlenose pleco']},
-  shrimp:{hours:5,fish:['Cherry shrimp']}
+const POND_PRICE_HOURS = {
+  'Bluegill':2,
+  'Zebra danio':2,
+  'Bronze corydoras':2,
+  'Fantail goldfish':3,
+  'Kuhli loach':3,
+  'Discus':3,
+  'Freshwater angelfish':3,
+  'Hillstream loach':3,
+  'Bristlenose pleco':3,
+  'Cherry shrimp':5
 };
 
 function pondLocalDay(date = new Date()) {
@@ -27,21 +34,15 @@ function newStudyPond(day) {
   return {day,fish:[...POND_STARTERS],spent:0,fed:0,loss:[]};
 }
 
-function pondOffer(pond, tier) {
-  const listing = Object.hasOwn(POND_SHOP,tier) ? POND_SHOP[tier] : null;
-  if (!listing) return null;
-  const species = listing.fish.find(name => !pond.fish.includes(name));
-  return species ? {species,hours:listing.hours} : null;
-}
-
 function pondSpendableSeconds(pond, activity) {
   return Math.max(0,activity.seconds-pond.spent);
 }
 
-function buyPondFish(pond, activity, tier) {
-  const offer = pondOffer(pond,tier);
-  if (!offer || pondSpendableSeconds(pond,activity) < offer.hours*3600) return pond;
-  return {...pond,fish:[...pond.fish,offer.species],spent:pond.spent+offer.hours*3600};
+function buyPondFish(pond, activity, species) {
+  if (!Object.hasOwn(POND_PRICE_HOURS,species) || pond.fish.includes(species)) return pond;
+  const price = POND_PRICE_HOURS[species]*3600;
+  if (pondSpendableSeconds(pond,activity) < price) return pond;
+  return {...pond,fish:[...pond.fish,species],spent:pond.spent+price};
 }
 
 function rollStudyPond(saved, today, readActivity) {
@@ -78,6 +79,7 @@ const StudyPond = (() => {
   let panel;
   let dock;
   let shop;
+  const shopEntries = [];
   let scene;
   let schoolSignature;
   let moodTimer;
@@ -165,10 +167,11 @@ const StudyPond = (() => {
     }
     const balance = pondSpendableSeconds(pond,activity);
     shop.querySelector('[data-pond-balance]').textContent = `${Math.floor(balance/3600)}h ${Math.floor(balance/60)%60}m to spend`;
-    for (const button of shop.querySelectorAll('[data-pond-buy]')) {
-      const offer = pondOffer(pond,button.dataset.pondBuy);
-      button.textContent = offer ? `${offer.species} · ${offer.hours}h` : 'All collected';
-      button.disabled = !offer || balance < offer.hours*3600;
+    for (const {button,species,hours} of shopEntries) {
+      const owned = pond.fish.includes(species);
+      button.textContent = owned ? 'Owned' : hours ? `Buy · ${hours}h` : 'Starter fish';
+      button.setAttribute('aria-label',owned ? `${species}, owned` : `Buy ${species} for ${hours} study hours`);
+      button.disabled = owned || !hours || balance < hours*3600;
     }
     const newlyOverdue = activity.overdue.some(id => !seenOverdue.has(id));
     activity.overdue.forEach(id => seenOverdue.add(id));
@@ -195,14 +198,33 @@ const StudyPond = (() => {
     react('happy', 'Snack time!');
   }
 
-  function buy(tier) {
+  function buy(species) {
     refresh();
     const pond = load();
-    const next = buyPondFish(pond,readActivity(pond.day),tier);
+    const next = buyPondFish(pond,readActivity(pond.day),species);
     if (next === pond) return;
     save(next);
     refresh();
-    react('happy', `${next.fish.at(-1)} joined the pond!`);
+    react('happy', `${species} joined the pond!`);
+  }
+
+  function renderShopCatalogue() {
+    const catalogue = shop.querySelector('[data-pond-catalogue]');
+    for (const species of [...POND_STARTERS,...Object.keys(POND_PRICE_HOURS)]) {
+      const spriteIndex = fishSpriteShapes.findIndex(sprite=>sprite.name===species);
+      const sprite = createPixelFish(document,spriteIndex,fishSpriteShapes[spriteIndex].base);
+      sprite.setAttribute('aria-hidden','true');
+      const name = document.createElement('span');
+      name.textContent = species;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pond-feed';
+      button.addEventListener('click',()=>buy(species));
+      const tile = document.createElement('li');
+      tile.append(sprite,name,button);
+      catalogue.append(tile);
+      shopEntries.push({button,species,hours:POND_PRICE_HOURS[species]||0});
+    }
   }
 
   function resizeScenery() {
@@ -228,9 +250,7 @@ const StudyPond = (() => {
         sceneryFrame = requestAnimationFrame(resizeScenery);
       });
       panel.querySelector('[data-pond-feed]').addEventListener('click', feed);
-      for (const button of shop.querySelectorAll('[data-pond-buy]')) {
-        button.addEventListener('click',()=>buy(button.dataset.pondBuy));
-      }
+      renderShopCatalogue();
       window.addEventListener('storage', event => {
         if (event.key === POND_STORAGE_KEY) refresh();
       });

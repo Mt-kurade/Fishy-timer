@@ -17,10 +17,16 @@
 #pond-shop summary { cursor: pointer; padding: .4rem .6rem; border: 1px solid var(--b2); background: var(--acc2); color: var(--text); text-shadow: none; }
 #pond-shop summary span { float: right; margin-left: .4rem; }
 .pond-shop-offers {
-  position: absolute; inset: auto 0 calc(100% + .25rem); display: grid; gap: .4rem;
+  position: absolute; left: 0; bottom: calc(100% + .25rem); display: grid; gap: .5rem;
+  width: min(25rem, calc(100vw - 1.5rem)); max-height: min(26rem, 60dvh); overflow: auto;
   padding: .65rem; background: var(--modal); border: 1px solid var(--b2); color: var(--text); text-shadow: none;
 }
-.pond-shop-offers button { text-align: left; }
+.pond-shop-catalogue { list-style: none; display: grid; grid-template-columns: repeat(auto-fit,minmax(104px,1fr)); gap: .4rem; }
+.pond-shop-catalogue li {
+  display: grid; justify-items: center; grid-template-rows: 40px 1fr auto; align-items: center; gap: .25rem;
+  padding: .35rem; border: 1px solid var(--b1); background: var(--s2); text-align: center;
+}
+.pond-shop-catalogue canvas { width: 58px; height: 40px; image-rendering: pixelated; }
 #study-pond .pond-controls { padding: .3rem 0; gap: .34rem; }
 #study-pond :is(.pond-heading span,.pond-copy,output) { color: inherit; }
 #study-pond [data-pond-note]:empty { display: none; }

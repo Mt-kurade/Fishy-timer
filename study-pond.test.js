@@ -12,22 +12,31 @@ test('study and completed tasks earn food while the pond starts with exactly two
   assert.equal(pondEarnedFood(activity),5);
   const pond=newStudyPond('2026-11-28');
   assert.equal(pond.fish.join(', '),'Koi, Rainbow trout');
-  assert.equal(buyPondFish(pond,activity,'common'),pond);
+  assert.equal(buyPondFish(pond,activity,'Bluegill'),pond);
 });
 
 test('the shop deducts study credits at the two, three, and five hour prices', () => {
   const start=newStudyPond('2026-11-28');
   const fiveHours={seconds:18000};
-  const common=buyPondFish(start,fiveHours,'common');
-  assert.equal(common.fish.at(-1),'Bluegill');
+  const common=buyPondFish(start,fiveHours,'Zebra danio');
+  assert.equal(common.fish.at(-1),'Zebra danio');
   assert.equal(pondSpendableSeconds(common,fiveHours),10800);
-  const special=buyPondFish(common,fiveHours,'special');
-  assert.equal(special.fish.at(-1),'Fantail goldfish');
+  const special=buyPondFish(common,fiveHours,'Hillstream loach');
+  assert.equal(special.fish.at(-1),'Hillstream loach');
   assert.equal(pondSpendableSeconds(special,fiveHours),0);
-  assert.equal(buyPondFish(special,fiveHours,'shrimp'),special);
-  const shrimp=buyPondFish(start,fiveHours,'shrimp');
+  assert.equal(buyPondFish(special,fiveHours,'Cherry shrimp'),special);
+  const shrimp=buyPondFish(start,fiveHours,'Cherry shrimp');
   assert.equal(shrimp.fish.at(-1),'Cherry shrimp');
-  assert.equal(buyPondFish(shrimp,{seconds:36000},'shrimp'),shrimp);
+  assert.equal(buyPondFish(shrimp,{seconds:36000},'Cherry shrimp'),shrimp);
+  assert.equal(buyPondFish(start,fiveHours,'Koi'),start);
+});
+
+test('the shop catalogue covers every species with sprite artwork', () => {
+  const catalogue = vm.createContext({});
+  vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+'\n'+fs.readFileSync('study-pond.js','utf8')+
+    '\nthis.listed = [...POND_STARTERS,...Object.keys(POND_PRICE_HOURS)]; this.drawn = fishSpriteShapes.map(sprite=>sprite.name);',catalogue);
+  assert.equal(catalogue.listed.length,12);
+  assert.deepEqual([...catalogue.listed].sort(),[...catalogue.drawn].sort());
 });
 
 test('a late completion earns food but no fish, and an unfinished task earns neither', () => {
@@ -43,7 +52,7 @@ test('a late completion earns food but no fish, and an unfinished task earns nei
 
 test('a closed day carries the school forward only when study reaches three hours', () => {
   const activity = {seconds:10800,completed:3};
-  const saved = buyPondFish(newStudyPond('2026-11-28'),activity,'special');
+  const saved = buyPondFish(newStudyPond('2026-11-28'),activity,'Fantail goldfish');
   const success = rollStudyPond(saved,'2026-11-29',()=>activity);
   assert.equal(success.fish,saved.fish);
   assert.equal(success.spent,0);
@@ -147,7 +156,7 @@ test('the app mounts the pond scene outside the timer and planner foreground', (
   const foreground=app.match(/<section id="study-pond"[\s\S]*?<\/section>/)[0];
   assert.match(foreground,/data-pond-feed/);
   assert.doesNotMatch(foreground,/pond-water|<canvas|<progress/);
-  assert.match(app,/<\/nav>\s*<div id="pond-dock" hidden>[\s\S]*?<details id="pond-shop">/);
+  assert.match(app,/<\/nav>\s*<div id="pond-dock" hidden>\s*<details id="pond-shop">[\s\S]*?<section id="study-pond"/);
   assert.match(styles,/#pond-dock\s*\{[^}]*position:\s*fixed;[^}]*left:[^}]*bottom:/);
   assert.match(styles,/#pond-background\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/);
 });
