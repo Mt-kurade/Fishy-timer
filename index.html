@@ -476,8 +476,9 @@
   (() => {
     const opening = document.getElementById('pond-opening');
     const today = new Date().toDateString();
+    const replay = new URLSearchParams(location.search).get('dive') === '1';
     try {
-      if (localStorage.getItem('fishyy_pond_opening_day') === today) return;
+      if (!replay && localStorage.getItem('fishyy_pond_opening_day') === today) return;
       localStorage.setItem('fishyy_pond_opening_day',today);
     } catch {}
     const art = opening.querySelector('.pond-opening-art');

@@ -161,6 +161,7 @@ test('the pond surface title opens once per local date before the page reveals t
       addEventListener:(_,fn)=>{ready=fn;}
     },
     window:{innerWidth:900,innerHeight:600,addEventListener:(_,fn)=>{start=fn;}},
+    location:{search:''},URLSearchParams,
     drawPondArtwork:(canvas,underwater)=>layers.push({canvas,underwater}),
     matchMedia:()=>({matches:false}),
     setTimeout:fn=>{dismiss=fn;}
@@ -180,6 +181,10 @@ test('the pond surface title opens once per local date before the page reveals t
   vm.runInContext(script,preview);
   assert.equal(opening.hidden,true);
   assert.equal(layers.length,1);
+  preview.location.search='?dive=1';
+  vm.runInContext(script,preview);
+  assert.equal(opening.hidden,false);
+  assert.equal(layers.length,2);
 });
 
 test('a stale pond script cannot prevent the planner from rendering', () => {
