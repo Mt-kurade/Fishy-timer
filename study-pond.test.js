@@ -141,12 +141,15 @@ test('the pond surface title opens once per local date before the page reveals t
   const openingMarkup=app.slice(openingStart,backgroundStart);
   assert.match(openingMarkup,/<strong>fishy timer<\/strong>\s*<small>developed my mt kurade<\/small>/);
   assert.match(openingMarkup,/<canvas class="pond-opening-art"/);
-  assert.doesNotMatch(openingMarkup,/<nav|<button/);
+  assert.doesNotMatch(openingMarkup,/<nav/);
+  assert.match(openingMarkup,/<button type="button" id="pond-start-dive" hidden>/);
   assert.match(app,/history\.replaceState\(null,'','#today'\)/);
   const script=openingMarkup.match(/<script>([\s\S]*?)<\/script>/)[1];
   const storage=new Map();
   const art={};
   const opening={hidden:true,querySelector:()=>art,classList:{add(){}},addEventListener(){}};
+  let clickDive;
+  const button={hidden:true,addEventListener:(_,fn)=>{clickDive=fn;}};
   let dismiss;
   let ready;
   let start;
@@ -156,7 +159,7 @@ test('the pond surface title opens once per local date before the page reveals t
   const preview=vm.createContext({
     localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
     document:{
-      getElementById:()=>opening, querySelectorAll:()=>[taskView],
+      getElementById:id=>id==='pond-start-dive'?button:opening, querySelectorAll:()=>[taskView],
       documentElement:{classList:{add:name=>rootClasses.add(name),remove:(...names)=>names.forEach(name=>rootClasses.delete(name)),contains:name=>rootClasses.has(name)}},
       addEventListener:(_,fn)=>{ready=fn;}
     },
@@ -185,6 +188,11 @@ test('the pond surface title opens once per local date before the page reveals t
   vm.runInContext(script,preview);
   assert.equal(opening.hidden,false);
   assert.equal(layers.length,2);
+  assert.equal(button.hidden,false);
+  assert.equal(rootClasses.has('pond-in-motion'),false);
+  clickDive();
+  assert.equal(button.hidden,true);
+  assert.equal(rootClasses.has('pond-in-motion'),true);
 });
 
 test('a stale pond script cannot prevent the planner from rendering', () => {

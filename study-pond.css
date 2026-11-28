@@ -96,16 +96,27 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 }
 .pond-opening-title strong { font-size: clamp(2.6rem,11vw,6rem); line-height: 1; }
 .pond-opening-title small { font-size: clamp(.78rem,2.4vw,1rem); letter-spacing: .07em; }
+#pond-start-dive {
+  position: absolute;
+  bottom: max(2rem,env(safe-area-inset-bottom));
+  padding: .65rem 1rem;
+  border: 1px solid #254c4d;
+  background: #fff8dc;
+  color: #263e38;
+  font: inherit;
+  cursor: pointer;
+}
+#pond-start-dive:hover { background: #d7f0db; }
 .pond-opening.pond-dive {
-  animation: pond-dive var(--pond-scroll-timing, 2.7s cubic-bezier(.45,.04,.22,1)) both;
+  animation: pond-dive var(--pond-scroll-timing, 3.6s cubic-bezier(.45,.04,.22,1)) both;
 }
 
 @keyframes pond-dive {
-  0%, 40% { transform: translateY(0); }
+  0%, 55% { transform: translateY(0); }
   100% { transform: translateY(-100%); }
 }
 .pond-descending {
-  --pond-scroll-timing: 2.7s cubic-bezier(.45,.04,.22,1);
+  --pond-scroll-timing: 3.6s cubic-bezier(.45,.04,.22,1);
   overflow: hidden;
   overscroll-behavior: none;
 }
@@ -116,7 +127,7 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
   animation: pond-arrive var(--pond-scroll-timing) both;
 }
 @keyframes pond-arrive {
-  0%, 40% { transform: translateY(100dvh); }
+  0%, 55% { transform: translateY(100dvh); }
   100% { transform: translateY(0); }
 }
 

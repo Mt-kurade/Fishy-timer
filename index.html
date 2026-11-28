@@ -461,15 +461,16 @@
     .metric-grid{grid-template-columns:repeat(2,1fr)}.finish-estimate{align-items:flex-start;flex-direction:column}.finish-estimate span{text-align:left}.current-grid{grid-template-columns:1fr}.task-timer{text-align:left}.plan-task{grid-template-columns:66px 4px 1fr}.plan-task>.plan-actions{grid-column:3}.up-next{grid-template-columns:70px 1fr}.analytics-grid,.settings-grid,.review-lists{grid-template-columns:1fr}.mapping-grid,.mapping-row{grid-template-columns:1fr}.review-grid{grid-template-columns:1fr}
   }
 </style>
-<link rel="stylesheet" href="study-pond.css?v=5"/>
+<link rel="stylesheet" href="study-pond.css?v=6"/>
 </head>
 <body>
-<div id="pond-opening" class="pond-opening" aria-hidden="true" hidden>
-  <canvas class="pond-opening-art" width="704" height="352"></canvas>
+<div id="pond-opening" class="pond-opening" hidden>
+  <canvas class="pond-opening-art" width="704" height="352" aria-hidden="true"></canvas>
   <div class="pond-opening-title">
     <strong>fishy timer</strong>
     <small>developed my mt kurade</small>
   </div>
+  <button type="button" id="pond-start-dive" hidden>Dive into Fishyy</button>
 </div>
 <script src="pond-scenery.js?v=4"></script>
 <script>
@@ -502,17 +503,31 @@
         locked.push(element);
       }
     }, {once:true});
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setTimeout(finish,1000);
-      return;
-    }
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const start = () => {
       if (opening.hidden || root.classList.contains('pond-in-motion')) return;
+      if (reducedMotion) {
+        finish();
+        return;
+      }
       root.classList.add('pond-in-motion');
       opening.classList.add('pond-dive');
       opening.addEventListener('animationend',finish,{once:true});
-      setTimeout(finish,3200);
+      setTimeout(finish,4200);
     };
+    if (replay) {
+      const button = document.getElementById('pond-start-dive');
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        button.hidden = true;
+        start();
+      }, {once:true});
+      return;
+    }
+    if (reducedMotion) {
+      setTimeout(finish,1600);
+      return;
+    }
     window.addEventListener('fishyy:ready',start,{once:true});
     setTimeout(start,1200);
   })();
