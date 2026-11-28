@@ -1,0 +1,127 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const context = vm.createContext({createFishColorCycle:()=>()=>'#abcdef'});
+vm.runInContext(fs.readFileSync('study-pond.js','utf8'), context);
+const {pondRewards, pondTaskOutcome, rollStudyPond} = context;
+
+test('completed tasks and every half-hour earn food, on-time tasks grow the school', () => {
+  const reward = pondRewards(3,{seconds:3600,completed:3,onTime:2});
+  assert.equal(reward.fish,5);
+  assert.equal(reward.food,5);
+});
+
+test('a late completion earns food but no fish, and an unfinished task earns neither', () => {
+  const day = '2026-11-28';
+  const task = {date:day,planned_start:'14:00',planned_end:'15:00',status:'completed'};
+  task.actual_finish = new Date(2026,10,28,15,1).toISOString();
+  assert.equal(pondTaskOutcome(task,day).completed,1);
+  assert.equal(pondTaskOutcome(task,day).onTime,0);
+  task.actual_finish = new Date(2026,10,28,15,0,12).toISOString();
+  assert.equal(pondTaskOutcome(task,day).onTime,1);
+  assert.equal(pondTaskOutcome({...task,status:'partially-completed'},day).completed,0);
+});
+
+test('a closed day carries the school forward only when study reaches three hours', () => {
+  const saved = {day:'2026-11-28',baseFish:3,fed:1,loss:0};
+  const activity = {seconds:10800,completed:3,onTime:2};
+  const success = rollStudyPond(saved,'2026-11-29',()=>activity);
+  assert.equal(success.baseFish,5);
+  assert.equal(success.fed,0);
+  const missed = rollStudyPond(saved,'2026-11-30',day =>
+    day === saved.day ? {...activity,seconds:10799} : {seconds:0,completed:0,onTime:0});
+  assert.equal(missed.baseFish,0);
+  assert.equal(missed.loss,5);
+  assert.equal(pondRewards(missed.baseFish,{seconds:1800,completed:0,onTime:0}).fish,1);
+});
+
+test('pixel fish use aligned pixels, distinct silhouettes, and distinct expressions', () => {
+  const sprites = vm.createContext({});
+  vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+'\nthis.species = fishSpriteShapes;',sprites);
+  function render(index, mood) {
+    const pixels = new Map();
+    const ctx = {
+      fillRect(x,y,w,h) {
+        assert.ok(Number.isInteger(x) && x >= 0 && x < 29);
+        assert.ok(Number.isInteger(y) && y >= 0 && y < 20);
+        assert.equal(w,1);
+        assert.equal(h,1);
+        pixels.set(`${x},${y}`,this.fillStyle);
+      }
+    };
+    sprites.drawPixelFish({getContext:()=>ctx},index,'#d65c89',mood);
+    return pixels;
+  }
+  const names = sprites.species.map(species=>species.name);
+  assert.equal(names.length,12);
+  assert.equal(new Set(names).size,names.length);
+  const silhouettes = names.map((_,index) => [...render(index,'calm').keys()].sort().join('|'));
+  assert.equal(new Set(silhouettes).size,names.length);
+  for (let index=0; index<names.length; index++) {
+    const frames = ['calm','happy','sad','lost'].map(mood => JSON.stringify([...render(index,mood)]));
+    assert.equal(new Set(frames).size,4);
+  }
+});
+
+test('feeding gathers the nearest visible fish and releases them after the snack', () => {
+  const drawing = vm.createContext({setTimeout:()=>{}});
+  vm.runInContext(fs.readFileSync('pond-scenery.js','utf8'),drawing);
+  const makeFish = left => {
+    const classes = new Set();
+    return {
+      classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c)},
+      style:{setProperty(){},removeProperty(){}},
+      getBoundingClientRect:()=>({left,right:left+30,top:16,width:30,height:20}),
+      animate(frames) {
+        this.frames = frames;
+        return {addEventListener:(event,fn)=>{ if (event==='finish') this.release=fn; }};
+      }
+    };
+  };
+  const fish = [makeFish(0),makeFish(30),makeFish(45),makeFish(65),makeFish(-50)];
+  const water = {
+    append(){},
+    getBoundingClientRect:()=>({left:0,right:100,width:100,top:0,height:80}),
+    querySelectorAll:()=>fish
+  };
+  const panel = {
+    querySelector:()=>water,
+    ownerDocument:{createElement:()=>({}),defaultView:{matchMedia:()=>({matches:false})}}
+  };
+  drawing.playPondFeeding(panel);
+  assert.deepEqual(fish.map(item=>Boolean(item.frames)),[false,true,true,true,false]);
+  assert.equal(fish[2].frames.at(-1).translate,'0 0');
+  assert.equal(fish[2].classList.contains('pond-feeding'),true);
+  fish[2].release();
+  assert.equal(fish[2].classList.contains('pond-feeding'),false);
+});
+
+test('bottom species get distinct resting spots and leave them during a rollover', () => {
+  const sprites = vm.createContext({});
+  vm.runInContext(fs.readFileSync('fish-colors.js','utf8'),sprites);
+  function fishAt(index, lost=false) {
+    const classes = new Set();
+    const fish = {
+      dataset:{}, classList:{add:name=>classes.add(name)},
+      ownerDocument:{createElement:()=>({getContext:()=>null})},
+      append(){}
+    };
+    sprites.appendPixelFish(fish,index,'#d65c89',lost);
+    return {isBottom:classes.has('pond-bottom'),bed:fish.dataset.bed};
+  }
+  assert.equal(fishAt(0).isBottom,false);
+  assert.deepEqual([1,3,5,13,15].map(index=>fishAt(index).bed),['0','1','2','3','4']);
+  assert.equal(fishAt(1,true).isBottom,false);
+});
+
+test('the app mounts the pond scene outside the timer and planner foreground', () => {
+  const app=fs.readFileSync('index.html','utf8');
+  const styles=fs.readFileSync('study-pond.css','utf8');
+  assert.match(app,/<body>\s*<div id="pond-background"[^>]*>[\s\S]*?<nav class="app-nav"/);
+  const foreground=app.match(/<section id="study-pond"[\s\S]*?<\/section>/)[0];
+  assert.match(foreground,/data-pond-feed/);
+  assert.doesNotMatch(foreground,/pond-water|<canvas/);
+  assert.match(styles,/#pond-background\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/);
+});

@@ -17,8 +17,6 @@
   }
   *{box-sizing:border-box;margin:0;padding:0;}
   body{background:radial-gradient(ellipse at 50% 30%,var(--modal),transparent 65%) fixed,var(--bg);color:var(--text);font-family:'Times New Roman',Times,serif;min-height:100vh;overflow-x:hidden;}
-  #ascii-sky{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden;}
-  .ascii-entity{position:absolute;font-family:'Courier New',Courier,monospace;white-space:pre;line-height:1.2;pointer-events:none;user-select:none;}
 
   /* ── Layout ── */
   .app{position:relative;z-index:1;display:grid;grid-template-columns:1fr 340px;min-height:100vh;padding-top:54px;}
@@ -461,9 +459,13 @@
     .metric-grid{grid-template-columns:repeat(2,1fr)}.finish-estimate{align-items:flex-start;flex-direction:column}.finish-estimate span{text-align:left}.current-grid{grid-template-columns:1fr}.task-timer{text-align:left}.plan-task{grid-template-columns:66px 4px 1fr}.plan-task>.plan-actions{grid-column:3}.up-next{grid-template-columns:70px 1fr}.analytics-grid,.settings-grid,.review-lists{grid-template-columns:1fr}.mapping-grid,.mapping-row{grid-template-columns:1fr}.review-grid{grid-template-columns:1fr}
   }
 </style>
+<link rel="stylesheet" href="study-pond.css"/>
 </head>
 <body>
-<div id="ascii-sky"></div>
+<div id="pond-background" class="pond-scene" data-mood="calm" aria-hidden="true">
+  <div class="pond-water"><canvas class="pond-under-art" width="352" height="136"></canvas><div class="pond-school"></div></div>
+  <div class="pond-sky"><canvas class="pond-surface-art" width="352" height="136"></canvas></div>
+</div>
 <nav class="app-nav" aria-label="Fishyy navigation">
   <div class="app-brand">Fishyy <span>/ timer</span></div>
   <button data-app-view="timer" onclick="PlanApp.openLegacyTimer()">Timer</button>
@@ -477,6 +479,7 @@
   <button data-app-view="settings" data-plan-view="settings">Data</button>
 </nav>
 <div id="plan-app" class="plan-shell" aria-live="polite">
+  <div id="today-pond" hidden></div>
   <section id="plan-today" class="plan-view"></section>
   <section id="plan-calendar" class="plan-view"></section>
   <section id="plan-review" class="plan-view"></section>
@@ -488,6 +491,7 @@
 <div id="toast-plan" class="toast-plan"></div>
 <div class="app">
   <main class="main">
+    <div class="timer-glass">
     <div class="track-row">
       <div class="streak-chip" id="streak-chip" title="consecutive days with study time logged">
         <span class="flame">🔥</span><span>streak</span><b id="streak-val">0</b><span>d</span>
@@ -526,6 +530,18 @@
       <span><span class="k">F</span> fullscreen</span>
       <span><span class="k">P</span> pop-out</span>
       <span><span class="k">S</span> stats</span>
+    </div>
+    <div id="timer-pond" style="width:min(100%,34rem)">
+      <section id="study-pond" aria-labelledby="pond-title" hidden>
+        <div class="pond-controls">
+          <div class="pond-heading"><h2 id="pond-title">Study pond</h2><span data-pond-time></span></div>
+          <progress max="180" value="0" aria-label="Daily pond goal in minutes"></progress>
+          <div class="pond-heading"><span data-pond-school></span><button class="pond-feed" data-pond-feed type="button" disabled>Feed fish</button></div>
+          <p class="pond-copy" data-pond-goal></p>
+          <output data-pond-note></output>
+        </div>
+      </section>
+    </div>
     </div>
   </main>
 
@@ -724,6 +740,8 @@
 </div>
 
 <script src="fish-colors.js"></script>
+<script src="pond-scenery.js"></script>
+<script src="study-pond.js"></script>
 <script>
 // ── Daily colour system ─────────────────────────────────────────────────────
 // The local calendar date chooses a complete, hand-tuned palette. Consecutive
@@ -876,7 +894,7 @@ function legacyDayKeyFromPlanDate(dateStr) {
   return (year && month && day) ? `${year}-${month}-${day}` : todayKey();
 }
 
-function saveManualWorkedTime(dateStr, seconds, name, note = '') {
+function saveManualWorkedTime(dateStr, seconds, name, note = '', taskId = null) {
   const duration = Math.max(0, Math.round(Number(seconds) || 0));
   if (!duration) return false;
   const key = legacyDayKeyFromPlanDate(dateStr);
@@ -887,7 +905,7 @@ function saveManualWorkedTime(dateStr, seconds, name, note = '') {
     : new Date(year, month - 1, day, 12, 0, 0, 0).getTime();
   saveCalSegment({
     type:'manual', wall, seconds:duration,
-    name:name || 'manually added time', note
+    name:name || 'manually added time', note, planTaskId:taskId
   }, key);
   syncSessionDayFromCalendar(key);
   refreshTracker();
@@ -2053,7 +2071,7 @@ function buildBowlInPip(pw){
     #pip-close:hover{border-color:var(--danger);color:var(--danger);}
     #pip-body{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;overflow:hidden;}
     #pip-fish{position:absolute;inset:0;overflow:hidden;pointer-events:none;}
-    .pf{position:absolute;font-family:'Courier New',monospace;white-space:pre;line-height:1.2;pointer-events:none;user-select:none;font-size:0.68rem;}
+    .pf{position:absolute;width:38px;height:auto;image-rendering:pixelated;pointer-events:none;}
     .clock{font-family:'Times New Roman',Times,serif;font-size:4.6rem;font-weight:700;color:var(--text);letter-spacing:-0.03em;line-height:1;text-align:center;position:relative;z-index:2;}
     .clock .sep{color:var(--dim);animation:blink 1s step-end infinite;}
     .clock.paused .sep{animation:none;opacity:0.20;}
@@ -2133,26 +2151,18 @@ function buildBowlInPip(pw){
   doc.getElementById('lcancelbtn').onclick=()=>{pend=null;doc.getElementById('lap-ovl').style.display='none';};
   doc.getElementById('linput').addEventListener('keydown',e=>{if(e.key==='Enter')doc.getElementById('lsavebtn').click();if(e.key==='Escape')doc.getElementById('lcancelbtn').click();});
 
-  const pipFish=[
-    {l:[`><(((º>`,`><((( >`],r:[`<º)))><`,`< )))><`]},
-    {l:[`>°)))><`,`>°)))-`],r:[`<(((°<`,`-(((°<`]},
-    {l:[`>·(((º>`,`>=(((º>`],r:[`<º)))·<`,`<º)))-<`]},
-    {l:[`»»»º>`,`»»»°>`],r:[`<º«««`,`<°«««`]},
-    {l:[`===º>>>`,`===°>>>`],r:[`<<<º===`,`<<<°===`]},
-  ];
   const pfents=[];let pfframe=0;
   const nextPipFishColor = createFishColorCycle();
   function spawnPF(){
     const sky=doc.getElementById('pip-fish');
-    const spec=pipFish[Math.floor(Math.random()*pipFish.length)];
-    const fr=Math.random()>.5;const frames=fr?spec.r:spec.l;
-    const el=doc.createElement('div');el.className='pf';el.textContent=frames[0];
-    el.style.color = nextPipFishColor();
-    el.style.fontSize=`${(Math.random()*0.22+0.58).toFixed(2)}rem`;el.style.opacity=(Math.random()*0.14+0.66).toFixed(2);
+    const fr=Math.random()>.5;
+    const el=createPixelFish(doc,swimmingFishIndexes[Math.floor(Math.random()*swimmingFishIndexes.length)],nextPipFishColor());
+    el.className='pf';
+    el.style.scale=fr?'-1 1':'1';
+    el.style.opacity=(Math.random()*0.14+0.66).toFixed(2);
     const yp=Math.random()*78+8;let xp=fr?108:-16;
     el.style.top=yp+'%';el.style.left=xp+'%';sky.appendChild(el);
-    let fi=0;const wig=setInterval(()=>{if(!el.isConnected){clearInterval(wig);return;}fi=(fi+1)%frames.length;el.textContent=frames[fi];},340+Math.random()*360);
-    return{el,xp,yp,speed:Math.random()*0.4+0.10,dir:fr?-1:1,wave:Math.random()*Math.PI*2,wAmp:Math.random()*1.2+0.4,wig};
+    return{el,xp,yp,speed:Math.random()*0.4+0.10,dir:fr?-1:1,wave:Math.random()*Math.PI*2,wAmp:Math.random()*1.2+0.4};
   }
   for(let i=0;i<5;i++){const e=spawnPF();if(e){e.xp=Math.random()*72+8;e.el.style.left=e.xp+'%';pfents.push(e);}}
   function animPip(){
@@ -2162,7 +2172,7 @@ function buildBowlInPip(pw){
       const e=pfents[i];if(!e||!e.el.isConnected){pfents.splice(i,1);continue;}
       e.xp+=e.speed*e.dir*0.07;const yo=Math.sin(pfframe*0.028+e.wave)*e.wAmp;
       e.el.style.left=e.xp+'%';e.el.style.top=(e.yp+yo)+'%';
-      if((e.dir===-1&&e.xp<-20)||(e.dir===1&&e.xp>112)){clearInterval(e.wig);e.el.remove();pfents.splice(i,1);}
+      if((e.dir===-1&&e.xp<-20)||(e.dir===1&&e.xp>112)){e.el.remove();pfents.splice(i,1);}
     }
     pw.requestAnimationFrame(animPip);
   }
@@ -2216,47 +2226,7 @@ function toggleFS(){
 async function reqWL(){try{if('wakeLock' in navigator)wl=await navigator.wakeLock.request('screen');}catch{}}
 function relWL(){if(wl){wl.release();wl=null;}}
 
-// ── ASCII fish background ─────────────────────────────────────────────────────
-const skyFish=[
-  {l:[`><(((º>`,`><((( >`],r:[`<º)))><`,`< )))><`],size:'1rem',w:4},
-  {l:[`>°)))><`,`>°)))-`],r:[`<(((°<`,`-(((°<`],size:'0.95rem',w:3},
-  {l:[` *-*-*\n* º  *-\n *-*-*`],r:[`  *-*-*\n-*  º *\n  *-*-*`],size:'0.85rem',w:2},
-  {l:[`  º\\/\\/\\/\\--`,`  º/\\/\\/\\--`],r:[`--/\\/\\/\\/º`,`--\\/\\/\\º`],size:'0.85rem',w:2},
-  {l:[`>·(º>`,`>=(º>`],r:[`<º)·<`,`<º)=<`],size:'1rem',w:3},
-  {l:[` o)>\n o)>  o)>`],r:[`<(o \n<(o  <(o`],size:'0.85rem',w:2},
-  {l:[`     /\n___/  º )----<\n   \\____/`],r:[`     \\\n>----( º  \\___\n    \\____/`],size:'0.8rem',w:1},
-  {l:[`  ___\n /  \\__\n|  º  ==>`],r:[`    ___\n  __/  \\\n<==  º  |`],size:'0.85rem',w:1},
-];
-const pool=[],entities=[];
-const nextSkyFishColor = createFishColorCycle();
-skyFish.forEach((f,i)=>{for(let w=0;w<f.w;w++)pool.push(i);});
-function spawnFish(){
-  const el=document.createElement('div');el.className='ascii-entity';
-  const fromRight=Math.random()>.5;const spec=skyFish[pool[Math.floor(Math.random()*pool.length)]];
-  const frames=fromRight?spec.r:spec.l;el.textContent=frames[0];el.style.fontSize=spec.size;
-  el.style.color = nextSkyFishColor();
-  el.style.opacity=(Math.random()*.16+0.68).toFixed(2);
-  const y=Math.random()*88+2;const speed=Math.random()*.9+0.25;let x=fromRight?110:-20;
-  el.style.top=y+'vh';el.style.left=x+'vw';
-  document.getElementById('ascii-sky').appendChild(el);
-  let fi=0;const wig=setInterval(()=>{if(!el.isConnected){clearInterval(wig);return;}fi=(fi+1)%frames.length;el.textContent=frames[fi];},350+Math.random()*400);
-  return{el,x,y,speed,dir:fromRight?-1:1,wave:Math.random()*Math.PI*2,waveAmp:Math.random()*1.2+0.4,wig};
-}
-for(let i=0;i<12;i++){const e=spawnFish();e.x=Math.random()*100;entities.push(e);}
-let frame=0;
-(function anim(){
-  frame++;
-  if(frame%110===0&&Math.random()>.35)entities.push(spawnFish());
-  if(frame%150===0&&Math.random()>.45)entities.push(spawnFish());
-  for(let i=entities.length-1;i>=0;i--){
-    const e=entities[i];e.x+=e.speed*e.dir*0.1;const yo=Math.sin(frame*0.025+e.wave)*e.waveAmp;
-    e.el.style.left=e.x+'vw';e.el.style.top=(e.y+yo)+'vh';
-    if((e.dir===-1&&e.x<-25)||(e.dir===1&&e.x>118)){clearInterval(e.wig);e.el.remove();entities.splice(i,1);}
-  }
-  requestAnimationFrame(anim);
-})();
-
-// ── Toast ─────────────────────────────────────────────────────────────────────
+// Toast notifications
 function showToast(msg){
   let t=document.getElementById('toast');
   if(!t){t=document.createElement('div');t.id='toast';t.style.cssText=`position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);background:var(--modal);border:1px solid var(--b2);color:var(--text);font-family:'Times New Roman',Times,serif;font-size:0.62rem;letter-spacing:0.08em;padding:8px 18px;z-index:200;opacity:0;transition:opacity 0.3s;`;document.body.appendChild(t);}
@@ -2920,7 +2890,50 @@ const PlanApp = (() => {
   function plannedMinutes(t){return Math.max(0,Number(t.current_planned_minutes??t.original_planned_minutes)||0);}
   function isSameDayResult(t,day=dateKey(new Date())){return t?.date===day&&(t.status===STATUS.DONE||t.status===STATUS.PART);}
   function taskAudit(t,type,detail={}){t.history=t.history||[];t.history.push({id:uid('evt'),type,at:nowISO(),...detail});t.updated_at=nowISO();}
-  async function saveTask(t,type,detail){if(type)taskAudit(t,type,detail);t.actual_seconds=Math.round(focusedSeconds(t));t.actual_minutes=Math.round(t.actual_seconds/60);await put('tasks',t);await reload();renderCurrent();queueGoogleSync();return t;}
+  async function saveTask(t,type,detail){if(type)taskAudit(t,type,detail);t.actual_seconds=Math.round(focusedSeconds(t));t.actual_minutes=Math.round(t.actual_seconds/60);await put('tasks',t);await reload();renderCurrent();reactToPondOutcome(t,type);queueGoogleSync();return t;}
+
+  function reactToPondOutcome(task, type) {
+    if (!['finished','marked_complete','skipped','record_correction'].includes(type)) return;
+    if (task.status === STATUS.DONE) {
+      const {onTime} = pondTaskOutcome(task, pondLocalDay());
+      StudyPond.react('happy', onTime ? 'On time! Your pond earned fish food.' : 'Task complete! You earned fish food.');
+    } else {
+      StudyPond.react('sad', 'The fish look a little sad. There’s another chance with the next task.');
+    }
+  }
+
+  function pondActivity(day) {
+    const tasks = tasksOn(day);
+    const ids = new Set(tasks.map(task => task.id));
+    const adjustments = tasks.flatMap(task => (task.timer?.manual_adjustments || []).map(item =>
+      ({...item, name:`${task.current_subject} — ${task.current_topic}`})));
+    const calendar = loadCalDay(legacyDayKeyFromPlanDate(day)).filter(segment => {
+      if (segment.type !== 'manual') return true;
+      if (segment.planTaskId) return !ids.has(segment.planTaskId);
+      // Older mirrored entries lack the task ID. Match their amount and save time.
+      const duplicate = adjustments.findIndex(item =>
+        item.seconds === segment.seconds && (item.name === segment.name ||
+          Math.abs(new Date(item.at).getTime() - segment.wall) < 10000));
+      if (duplicate < 0) return true;
+      adjustments.splice(duplicate, 1);
+      return false;
+    });
+    const legacy = buildCalEvents(calendar).filter(event => event.committed)
+      .reduce((sum, event) => sum + Math.max(0, event.endWall - event.startWall) / 1000, 0);
+    const end = keyDate(pondNextDay(day)).getTime();
+    const plan = tasks.reduce((sum, task) => sum + focusedSeconds(task, Math.min(Date.now(), end)), 0);
+    return state.tasks.reduce((activity, task) => {
+      const outcome = pondTaskOutcome(task, day);
+      activity.completed += outcome.completed;
+      activity.onTime += outcome.onTime;
+      return activity;
+    }, {
+      seconds:Math.floor(legacy + plan),
+      completed:0,
+      onTime:0,
+      overdue:tasks.filter(task => statusOf(task)==='overdue').map(task => task.id)
+    });
+  }
 
   function googleConnected(){return !!googleSync.token&&Date.now()<googleSync.expiresAt-30000;}
   function googleCalendarId(){return String(setting('google_calendar_id','primary')||'primary').trim();}
@@ -3273,6 +3286,11 @@ const PlanApp = (() => {
     const requested=(location.hash||'#timer').slice(1);
     const planViews=new Set(['today','calendar','review','analytics','import','settings']);
     const view=requested==='stats'||requested==='timer'||planViews.has(requested)?requested:'timer';
+    const todayPond=document.getElementById('today-pond');
+    const planPondVisible=view==='today'||view==='review';
+    todayPond.hidden=!planPondVisible;
+    const pondHost=planPondVisible?todayPond:view==='timer'?document.getElementById('timer-pond'):null;
+    StudyPond.mount(pondHost,pondActivity);
     document.querySelectorAll('[data-app-view]').forEach(x=>x.classList.toggle('on',x.dataset.appView===view));
     const brandMode=document.querySelector('.app-brand span');
     if(brandMode)brandMode.textContent=`/ ${view==='analytics'?'progress':view}`;
@@ -3360,7 +3378,7 @@ const PlanApp = (() => {
     t.timer.manual_adjustments=t.timer.manual_adjustments||[];
     t.timer.manual_adjustments.push({id:uid('adj'),seconds,at:nowISO(),note});
     await saveTask(t,'worked_time_added',{seconds,note,focused_seconds:Math.round(focusedSeconds(t))});
-    saveManualWorkedTime(t.date,seconds,`${t.current_subject} — ${t.current_topic}`,note);
+    saveManualWorkedTime(t.date,seconds,`${t.current_subject} — ${t.current_topic}`,note,t.id);
     closeModal();toast(`${minsLabel(seconds/60)} added to ${t.current_subject}.`);
   }
   function openActive(id){location.hash='today';setTimeout(()=>document.querySelector(`[data-live-task="${id}"]`)?.scrollIntoView({behavior:'smooth',block:'center'}),50);}
