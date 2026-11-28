@@ -37,6 +37,12 @@ test('a closed day carries the school forward only when study reaches three hour
   assert.equal(pondRewards(missed.baseFish,{seconds:1800,completed:0,onTime:0}).fish,1);
 });
 
+test('a below-target study total has no effect on the school until the date changes', () => {
+  const saved = {day:'2026-11-28',baseFish:3,fed:0,loss:0};
+  const sameDay = rollStudyPond(saved,saved.day,()=>assert.fail('The day is still in progress'));
+  assert.equal(sameDay,saved);
+});
+
 test('pixel fish use aligned pixels, distinct silhouettes, and distinct expressions', () => {
   const sprites = vm.createContext({});
   vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+'\nthis.species = fishSpriteShapes;',sprites);
@@ -122,7 +128,7 @@ test('the app mounts the pond scene outside the timer and planner foreground', (
   assert.match(app,/<body>\s*<div id="pond-background"[^>]*>[\s\S]*?<nav class="app-nav"/);
   const foreground=app.match(/<section id="study-pond"[\s\S]*?<\/section>/)[0];
   assert.match(foreground,/data-pond-feed/);
-  assert.doesNotMatch(foreground,/pond-water|<canvas/);
+  assert.doesNotMatch(foreground,/pond-water|<canvas|<progress/);
   assert.match(app,/<\/nav>\s*<section id="study-pond"/);
   assert.match(styles,/#study-pond\s*\{[^}]*position:\s*fixed;[^}]*left:[^}]*bottom:/);
   assert.match(styles,/#pond-background\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/);

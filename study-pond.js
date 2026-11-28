@@ -1,5 +1,4 @@
 const POND_GOAL_SECONDS = 3 * 3600;
-const POND_STRETCH_SECONDS = 4 * 3600;
 const POND_PELLET_SECONDS = 30 * 60;
 const POND_CAPACITY = 16;
 const POND_STORAGE_KEY = 'fishyy_study_pond_v1';
@@ -119,7 +118,7 @@ const StudyPond = (() => {
       sky.addEventListener('animationend', () => sky.classList.remove('pond-dive'), {once:true});
     }
     if (!loss || seen) return;
-    say('The school floated to the surface after a missed 3-hour goal.');
+    say('The school floated to the surface because yesterday ended with less than 3 hours of study.');
     const water = scene.querySelector('.pond-water');
     const floating = Array.from({length:loss}, (_, i) => makeFish(i,true));
     water.append(...floating);
@@ -140,17 +139,13 @@ const StudyPond = (() => {
     const rewards = pondRewards(pond.baseFish, activity);
     const available = Math.max(0, rewards.food - pond.fed);
     const minutes = Math.floor(activity.seconds / 60);
-    const progress = `${Math.floor(minutes / 60)}h ${minutes % 60}m / 3h`;
-    const meter = panel.querySelector('progress');
-    meter.value = Math.min(minutes, POND_GOAL_SECONDS / 60);
-    panel.querySelector('[data-pond-time]').textContent = progress;
+    panel.querySelector('[data-pond-time]').textContent = `${Math.floor(minutes / 60)}h ${minutes % 60}m studied today`;
     panel.querySelector('[data-pond-school]').textContent = `${rewards.fish} fish · ${available} food`;
     panel.querySelector('[data-pond-feed]').disabled = !available || !rewards.fish;
     panel.querySelector('[data-pond-goal]').textContent =
-      activity.seconds >= POND_STRETCH_SECONDS ? '4-hour stretch goal reached!' :
-      activity.seconds >= POND_GOAL_SECONDS ? 'Daily goal reached · 4h stretch goal' :
+      activity.seconds >= POND_GOAL_SECONDS ? 'You’ve studied enough to keep your fish overnight.' :
       !rewards.fish ? 'Welcome a new fish with an on-time task or 30 minutes of study.' :
-      'Earn food by finishing tasks or studying for 30 minutes. Reach 3h to keep your fish.';
+      'Your fish need 3 hours of study in total by midnight.';
     const school = scene.querySelector('.pond-school');
     while (school.children.length < rewards.fish) school.append(makeFish(school.children.length));
     while (school.children.length > rewards.fish) school.lastElementChild.remove();

@@ -165,17 +165,6 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 .pond-heading h2 { font-size: 1.06rem; margin: 0; }
 .pond-heading span,.pond-copy { font-size: .77rem; color: var(--dim); }
 .pond-heading span { font-variant-numeric: tabular-nums; }
-.pond-controls progress {
-  appearance: none;
-  width: 100%;
-  height: .47rem;
-  border: 1px solid var(--acc);
-  border-radius: 0;
-  background: var(--modal);
-}
-.pond-controls progress::-webkit-progress-bar { background: var(--modal); }
-.pond-controls progress::-webkit-progress-value { background: var(--acc2); }
-.pond-controls progress::-moz-progress-bar { background: var(--acc2); }
 .pond-controls output { min-height: 1em; font-size: .72rem; color: var(--acc); }
 .pond-feed { border: 1px solid var(--acc); background: var(--acc2); color: var(--text); border-radius: 0; padding: .35rem .55rem; font: inherit; font-size: .72rem; cursor: pointer; text-shadow: none; }
 .pond-feed:hover:not(:disabled) { background: var(--acc); color: white; }
