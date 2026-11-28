@@ -67,7 +67,6 @@ const StudyPond = (() => {
   let sceneryFrame;
   let seenOverdue = new Set();
   const nextColor = createFishColorCycle();
-  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function load() {
     try {
@@ -103,7 +102,7 @@ const StudyPond = (() => {
     return fish;
   }
 
-  function showDive(today, loss) {
+  function showDailyLoss(today, loss) {
     if (openDay === today) return;
     openDay = today;
     seenOverdue = new Set();
@@ -112,11 +111,6 @@ const StudyPond = (() => {
       seen = localStorage.getItem('fishyy_pond_dive_day') === today;
       localStorage.setItem('fishyy_pond_dive_day', today);
     } catch {}
-    if (!seen && !reducedMotion()) {
-      const sky = scene.querySelector('.pond-sky');
-      sky.classList.add('pond-dive');
-      sky.addEventListener('animationend', () => sky.classList.remove('pond-dive'), {once:true});
-    }
     if (!loss || seen) return;
     say('The school floated to the surface because yesterday ended with less than 3 hours of study.');
     const water = scene.querySelector('.pond-water');
@@ -134,7 +128,7 @@ const StudyPond = (() => {
       save(pond);
       scene.dataset.mood = 'calm';
     }
-    showDive(today, pond.loss);
+    showDailyLoss(today, pond.loss);
     const activity = readActivity(today);
     const rewards = pondRewards(pond.baseFish, activity);
     const available = Math.max(0, rewards.food - pond.fed);
@@ -179,12 +173,10 @@ const StudyPond = (() => {
   function resizeScenery() {
     const width = Math.min(1600,Math.max(528,Math.round(scene.clientWidth*.86)));
     const height = Math.min(1000,Math.max(204,Math.round(scene.clientHeight*.86)));
-    const canvases = scene.querySelectorAll('canvas.pond-under-art,canvas.pond-surface-art');
-    if ([...canvases].every(canvas=>canvas.width===width&&canvas.height===height)) return;
-    for (const canvas of canvases) {
-      canvas.width = width;
-      canvas.height = height;
-    }
+    const canvas = scene.querySelector('.pond-under-art');
+    if (canvas.width===width&&canvas.height===height) return;
+    canvas.width = width;
+    canvas.height = height;
     drawPondScenery(scene);
   }
 

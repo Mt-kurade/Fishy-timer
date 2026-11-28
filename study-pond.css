@@ -20,8 +20,7 @@
   height: 100%;
   pointer-events: none;
 }
-#pond-background .pond-under-art,
-#pond-background .pond-surface-art { object-fit: fill; }
+#pond-background .pond-under-art { object-fit: fill; }
 #pond-background .pond-fish { --fish-edge: 62px; width: 58px; height: 40px; }
 #pond-background .pond-water::after { opacity: .62; }
 
@@ -52,7 +51,7 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
   overflow: hidden;
   background: #85ced1;
 }
-.pond-under-art,.pond-surface-art {
+.pond-under-art {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -70,23 +69,22 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 }
 @keyframes pond-shimmer { to { transform: translateX(24px); opacity: .45; } }
 
-.pond-sky { display: none; }
-.pond-sky.pond-dive {
-  display: block;
-  position: absolute;
-  z-index: 3;
+.pond-opening[hidden] { display:none; }
+.pond-opening {
+  position: fixed;
+  z-index: 250;
   inset: 0;
-  background: #a3c7b5;
-  animation: pond-dive 2.7s cubic-bezier(.45,.04,.22,1) both;
-  pointer-events: none;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg,#98cff1,#b7e2f5 58%,#e4f6fe);
+  color: #233c55;
+  text-align: center;
 }
-.pond-sky.pond-dive::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 5px;
-  background: repeating-linear-gradient(90deg,#c6fff6 0 26px,#81d5d7 26px 35px,transparent 35px 47px);
-  box-shadow: 0 3px #91e7e1a0,0 7px #91e7e140;
+.pond-opening-title { display: grid; gap: .45rem; padding: 1rem; }
+.pond-opening-title strong { font-size: clamp(2.6rem,11vw,6rem); line-height: 1; }
+.pond-opening-title small { font-size: clamp(.78rem,2.4vw,1rem); letter-spacing: .07em; }
+.pond-opening.pond-dive {
+  animation: pond-dive 2.7s cubic-bezier(.45,.04,.22,1) both;
 }
 
 @keyframes pond-dive {

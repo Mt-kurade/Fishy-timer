@@ -461,12 +461,36 @@
     .metric-grid{grid-template-columns:repeat(2,1fr)}.finish-estimate{align-items:flex-start;flex-direction:column}.finish-estimate span{text-align:left}.current-grid{grid-template-columns:1fr}.task-timer{text-align:left}.plan-task{grid-template-columns:66px 4px 1fr}.plan-task>.plan-actions{grid-column:3}.up-next{grid-template-columns:70px 1fr}.analytics-grid,.settings-grid,.review-lists{grid-template-columns:1fr}.mapping-grid,.mapping-row{grid-template-columns:1fr}.review-grid{grid-template-columns:1fr}
   }
 </style>
-<link rel="stylesheet" href="study-pond.css"/>
+<link rel="stylesheet" href="study-pond.css?v=3"/>
 </head>
 <body>
+<div id="pond-opening" class="pond-opening" aria-hidden="true" hidden>
+  <div class="pond-opening-title">
+    <strong>fishy timer</strong>
+    <small>developed my mt kurade</small>
+  </div>
+</div>
+<script>
+  (() => {
+    const opening = document.getElementById('pond-opening');
+    const today = new Date().toDateString();
+    try {
+      if (localStorage.getItem('fishyy_pond_opening_day') === today) return;
+      localStorage.setItem('fishyy_pond_opening_day',today);
+    } catch {}
+    opening.hidden = false;
+    const finish = () => { opening.hidden = true; };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setTimeout(finish,1000);
+      return;
+    }
+    opening.classList.add('pond-dive');
+    opening.addEventListener('animationend',finish,{once:true});
+    setTimeout(finish,3200);
+  })();
+</script>
 <div id="pond-background" class="pond-scene" data-mood="calm" aria-hidden="true">
   <div class="pond-water"><canvas class="pond-under-art" width="352" height="136"></canvas><div class="pond-school"></div></div>
-  <div class="pond-sky"><canvas class="pond-surface-art" width="352" height="136"></canvas></div>
 </div>
 <nav class="app-nav" aria-label="Fishyy navigation">
   <div class="app-brand">Fishyy <span>/ timer</span></div>
@@ -738,9 +762,9 @@
 </div>
 
 <script src="fish-colors.js"></script>
-<script src="pond-scenery.js"></script>
+<script src="pond-scenery.js?v=3"></script>
 <!-- Version the pond script when its required HTML changes. -->
-<script src="study-pond.js?v=2"></script>
+<script src="study-pond.js?v=3"></script>
 <script>
 // ── Daily colour system ─────────────────────────────────────────────────────
 // The local calendar date chooses a complete, hand-tuned palette. Consecutive
@@ -3437,7 +3461,7 @@ const PlanApp = (() => {
   async function clearPlanData(){if(!confirm('Clear all imported plans, timer records, scores, and exams from this browser?'))return;if(!confirm('This cannot be undone without a backup. Clear plan data now?'))return;for(const t of state.tasks)await queueGoogleDeletion(t);for(const s of ['tasks','imports','dailyScores','exams']){const tx=db.transaction(s,'readwrite');tx.objectStore(s).clear();await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}await reload();location.hash='today';renderCurrent();toast('Plan data cleared. Linked Google events will be removed on the next connected sync.');queueGoogleSync();}
   function openLegacyTimer(){document.body.classList.remove('plan-mode','stats-view');location.hash='timer';renderCurrent();}
   function scheduleFreeze(){const now=new Date(),next=new Date(now);next.setHours(24,0,2,0);setTimeout(async()=>{await reload();await freezePastDays();renderCurrent();scheduleFreeze();},Math.min(2147483647,next-now));}
-  async function init(){try{db=await openDB();await reload();const cleaned=await cleanupOrphanedImportedTasks();await freezePastDays();document.querySelectorAll('[data-plan-view]').forEach(b=>b.addEventListener('click',()=>location.hash=b.dataset.planView));document.getElementById('plan-modal').addEventListener('click',e=>{if(e.target.id==='plan-modal')closeModal();});window.addEventListener('hashchange',renderCurrent);window.addEventListener('online',queueGoogleSync);window.addEventListener('focus',queueGoogleSync);document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueGoogleSync();});if(!location.hash||location.hash==='#index')history.replaceState(null,'','#timer');renderCurrent();if(cleaned)toast(`${cleaned} task${cleaned===1?'':'s'} from a previously deleted calendar removed.`);scheduleFreeze();startGoogleAutoSync();setInterval(()=>{refreshFinishEstimate();const el=document.querySelector('[data-live-task]');if(!el)return;const t=taskById(el.dataset.liveTask);if(!t)return;const sec=focusedSeconds(t),planned=plannedMinutes(t)*60;el.innerHTML=`${clockLabel(sec)} / ${clockLabel(planned)}<small>${clockLabel(Math.max(0,planned-sec))} planned remaining</small>`;},500);}catch(e){const requested=(location.hash||'#timer').slice(1);document.body.classList.toggle('plan-mode',!['timer','stats'].includes(requested));if(!['timer','stats'].includes(requested)){document.getElementById('plan-today').classList.add('on');const message=db?`Fishyy could not finish loading: ${e.message}`:`IndexedDB could not be opened: ${e.message}. Check this browser’s storage permissions.`;document.getElementById('plan-today').innerHTML=`<div class="empty-plan">${safe(message)}</div>`;}}}
+  async function init(){try{db=await openDB();await reload();const cleaned=await cleanupOrphanedImportedTasks();await freezePastDays();document.querySelectorAll('[data-plan-view]').forEach(b=>b.addEventListener('click',()=>location.hash=b.dataset.planView));document.getElementById('plan-modal').addEventListener('click',e=>{if(e.target.id==='plan-modal')closeModal();});window.addEventListener('hashchange',renderCurrent);window.addEventListener('online',queueGoogleSync);window.addEventListener('focus',queueGoogleSync);document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueGoogleSync();});if(!location.hash||location.hash==='#index')history.replaceState(null,'','#today');renderCurrent();if(cleaned)toast(`${cleaned} task${cleaned===1?'':'s'} from a previously deleted calendar removed.`);scheduleFreeze();startGoogleAutoSync();setInterval(()=>{refreshFinishEstimate();const el=document.querySelector('[data-live-task]');if(!el)return;const t=taskById(el.dataset.liveTask);if(!t)return;const sec=focusedSeconds(t),planned=plannedMinutes(t)*60;el.innerHTML=`${clockLabel(sec)} / ${clockLabel(planned)}<small>${clockLabel(Math.max(0,planned-sec))} planned remaining</small>`;},500);}catch(e){const requested=(location.hash||'#today').slice(1);document.body.classList.toggle('plan-mode',!['timer','stats'].includes(requested));if(!['timer','stats'].includes(requested)){document.getElementById('plan-today').classList.add('on');const message=db?`Fishyy could not finish loading: ${e.message}`:`IndexedDB could not be opened: ${e.message}. Check this browser’s storage permissions.`;document.getElementById('plan-today').innerHTML=`<div class="empty-plan">${safe(message)}</div>`;}}}
   const api={init,handleFile,setMapping,selectSheet,previewImport,renderImportMapping,confirmImport,cancelImport,scheduleTask,confirmScheduleTask,deleteTask,startTask,pauseTask,resumeTask,addWorkedTime,confirmWorkedTime,correctRecordedTime,confirmRecordedTimeCorrection,openActive,finishTask,confirmFinish,changeTask,saveTaskChange,subjectOverride,confirmOverride,taskDetails,editRecord,saveRecordEdit,reopenTask,carryForward,reschedule,confirmReschedule,markComplete,skipTask,deleteImport,shiftCalendar,setCalendarDate,openReview,shiftReview,setProgressCalendar,exportBackup,importBackup,clearPlanData,saveGoogleConfig,connectGoogle,disconnectGoogle,syncGoogleCalendar,closeModal,openLegacyTimer};
   api.__test={parseCSV,parseDateValue,parseTimeValue,parseDuration,diffMinutes,plannedEndTime,manualTimeSeconds,correctionTimeSeconds,correctedFocusedSeconds,scoreDay,focusedSeconds,statusOf,taskToGoogleEvent,googleEventChangesTask};
   return api;

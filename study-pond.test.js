@@ -125,13 +125,37 @@ test('bottom species get distinct resting spots and leave them during a rollover
 test('the app mounts the pond scene outside the timer and planner foreground', () => {
   const app=fs.readFileSync('index.html','utf8');
   const styles=fs.readFileSync('study-pond.css','utf8');
-  assert.match(app,/<body>\s*<div id="pond-background"[^>]*>[\s\S]*?<nav class="app-nav"/);
+  assert.match(app,/<div id="pond-background"[^>]*>[\s\S]*?<nav class="app-nav"/);
   const foreground=app.match(/<section id="study-pond"[\s\S]*?<\/section>/)[0];
   assert.match(foreground,/data-pond-feed/);
   assert.doesNotMatch(foreground,/pond-water|<canvas|<progress/);
   assert.match(app,/<\/nav>\s*<section id="study-pond"/);
   assert.match(styles,/#study-pond\s*\{[^}]*position:\s*fixed;[^}]*left:[^}]*bottom:/);
   assert.match(styles,/#pond-background\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/);
+});
+
+test('the sky title opens once per local date before the page reveals the task view', () => {
+  const app=fs.readFileSync('index.html','utf8');
+  const openingStart=app.indexOf('<div id="pond-opening"');
+  const backgroundStart=app.indexOf('<div id="pond-background"');
+  const openingMarkup=app.slice(openingStart,backgroundStart);
+  assert.match(openingMarkup,/<strong>fishy timer<\/strong>\s*<small>developed my mt kurade<\/small>/);
+  assert.doesNotMatch(openingMarkup,/<canvas|<nav|<button/);
+  assert.match(app,/history\.replaceState\(null,'','#today'\)/);
+  const script=openingMarkup.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const storage=new Map();
+  const opening={hidden:true,classList:{add(){}},addEventListener(){}};
+  let dismiss;
+  const preview=vm.createContext({
+    localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
+    document:{getElementById:()=>opening},matchMedia:()=>({matches:false}),
+    setTimeout:fn=>{dismiss=fn;}
+  });
+  vm.runInContext(script,preview);
+  assert.equal(opening.hidden,false);
+  dismiss();
+  vm.runInContext(script,preview);
+  assert.equal(opening.hidden,true);
 });
 
 test('a stale pond script cannot prevent the planner from rendering', () => {
