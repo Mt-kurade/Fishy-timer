@@ -133,3 +133,24 @@ test('the app mounts the pond scene outside the timer and planner foreground', (
   assert.match(styles,/#study-pond\s*\{[^}]*position:\s*fixed;[^}]*left:[^}]*bottom:/);
   assert.match(styles,/#pond-background\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/);
 });
+
+test('a stale pond script cannot prevent the planner from rendering', () => {
+  const app=fs.readFileSync('index.html','utf8');
+  assert.match(app,/<script src="study-pond\.js\?v=\d+"><\/script>/);
+  const panel={hidden:false};
+  const shell=new Set(['pond-controls-visible']);
+  let mounts=0;
+  const startup=vm.createContext({
+    pondAvailable:true,pondActivity:()=>{},
+    StudyPond:{mount(){mounts++;throw new TypeError('meter is null');}},
+    document:{getElementById:()=>panel,body:{classList:{remove:name=>shell.delete(name)}}},
+    console:{warn(){}}
+  });
+  const start=app.indexOf('function renderPond(');
+  vm.runInContext(app.slice(start,app.indexOf('function renderCurrent(',start)),startup);
+  assert.doesNotThrow(()=>startup.renderPond(true));
+  assert.equal(panel.hidden,true);
+  assert.equal(shell.has('pond-controls-visible'),false);
+  startup.renderPond(true);
+  assert.equal(mounts,1);
+});
