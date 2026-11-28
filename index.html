@@ -478,8 +478,16 @@
   <button data-app-view="import" data-plan-view="import">Import</button>
   <button data-app-view="settings" data-plan-view="settings">Data</button>
 </nav>
+<section id="study-pond" aria-labelledby="pond-title" hidden>
+  <div class="pond-controls">
+    <div class="pond-heading"><h2 id="pond-title">Study pond</h2><span data-pond-time></span></div>
+    <progress max="180" value="0" aria-label="Daily pond goal in minutes"></progress>
+    <div class="pond-heading"><span data-pond-school></span><button class="pond-feed" data-pond-feed type="button" disabled>Feed fish</button></div>
+    <p class="pond-copy" data-pond-goal></p>
+    <output data-pond-note></output>
+  </div>
+</section>
 <div id="plan-app" class="plan-shell" aria-live="polite">
-  <div id="today-pond" hidden></div>
   <section id="plan-today" class="plan-view"></section>
   <section id="plan-calendar" class="plan-view"></section>
   <section id="plan-review" class="plan-view"></section>
@@ -491,7 +499,7 @@
 <div id="toast-plan" class="toast-plan"></div>
 <div class="app">
   <main class="main">
-    <div class="timer-glass">
+    <div class="timer-content">
     <div class="track-row">
       <div class="streak-chip" id="streak-chip" title="consecutive days with study time logged">
         <span class="flame">🔥</span><span>streak</span><b id="streak-val">0</b><span>d</span>
@@ -530,17 +538,6 @@
       <span><span class="k">F</span> fullscreen</span>
       <span><span class="k">P</span> pop-out</span>
       <span><span class="k">S</span> stats</span>
-    </div>
-    <div id="timer-pond" style="width:min(100%,34rem)">
-      <section id="study-pond" aria-labelledby="pond-title" hidden>
-        <div class="pond-controls">
-          <div class="pond-heading"><h2 id="pond-title">Study pond</h2><span data-pond-time></span></div>
-          <progress max="180" value="0" aria-label="Daily pond goal in minutes"></progress>
-          <div class="pond-heading"><span data-pond-school></span><button class="pond-feed" data-pond-feed type="button" disabled>Feed fish</button></div>
-          <p class="pond-copy" data-pond-goal></p>
-          <output data-pond-note></output>
-        </div>
-      </section>
     </div>
     </div>
   </main>
@@ -3286,11 +3283,8 @@ const PlanApp = (() => {
     const requested=(location.hash||'#timer').slice(1);
     const planViews=new Set(['today','calendar','review','analytics','import','settings']);
     const view=requested==='stats'||requested==='timer'||planViews.has(requested)?requested:'timer';
-    const todayPond=document.getElementById('today-pond');
-    const planPondVisible=view==='today'||view==='review';
-    todayPond.hidden=!planPondVisible;
-    const pondHost=planPondVisible?todayPond:view==='timer'?document.getElementById('timer-pond'):null;
-    StudyPond.mount(pondHost,pondActivity);
+    const pondControlsVisible=view==='timer'||view==='today'||view==='review';
+    StudyPond.mount(pondControlsVisible,pondActivity);
     document.querySelectorAll('[data-app-view]').forEach(x=>x.classList.toggle('on',x.dataset.appView===view));
     const brandMode=document.querySelector('.app-brand span');
     if(brandMode)brandMode.textContent=`/ ${view==='analytics'?'progress':view}`;

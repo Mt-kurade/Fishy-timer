@@ -65,6 +65,7 @@ const StudyPond = (() => {
   let notesTimer;
   let openDay;
   let readActivity;
+  let sceneryFrame;
   let seenOverdue = new Set();
   const nextColor = createFishColorCycle();
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -181,23 +182,27 @@ const StudyPond = (() => {
   }
 
   function resizeScenery() {
-    const width = Math.min(960,Math.max(352,Math.round(scene.clientWidth/2)));
-    const height = Math.min(600,Math.max(136,Math.round(scene.clientHeight/2)));
+    const width = Math.min(1600,Math.max(528,Math.round(scene.clientWidth*.86)));
+    const height = Math.min(1000,Math.max(204,Math.round(scene.clientHeight*.86)));
     const canvases = scene.querySelectorAll('canvas.pond-under-art,canvas.pond-surface-art');
+    if ([...canvases].every(canvas=>canvas.width===width&&canvas.height===height)) return;
     for (const canvas of canvases) {
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
+      canvas.width = width;
+      canvas.height = height;
     }
     drawPondScenery(scene);
   }
 
-  function mount(host, activity) {
+  function mount(controlsVisible, activity) {
     readActivity = activity;
     if (!panel) {
       panel = document.getElementById('study-pond');
       scene = document.getElementById('pond-background');
       resizeScenery();
-      window.addEventListener('resize', resizeScenery);
+      window.addEventListener('resize', () => {
+        cancelAnimationFrame(sceneryFrame);
+        sceneryFrame = requestAnimationFrame(resizeScenery);
+      });
       panel.querySelector('[data-pond-feed]').addEventListener('click', feed);
       window.addEventListener('storage', event => {
         if (event.key === POND_STORAGE_KEY) refresh();
@@ -206,8 +211,8 @@ const StudyPond = (() => {
         if (!document.hidden) refresh();
       }, 5000);
     }
-    if (host && panel.parentNode !== host) host.append(panel);
-    panel.hidden = !host;
+    panel.hidden = !controlsVisible;
+    document.body.classList.toggle('pond-controls-visible', controlsVisible);
     refresh();
   }
 

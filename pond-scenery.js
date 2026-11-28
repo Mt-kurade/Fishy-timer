@@ -21,14 +21,20 @@ function drawPondScenery(panel) {
       const rgb = a.map((value,i)=>Math.round(value+(b[i]-value)*mix));
       return `rgb(${rgb.join(',')})`;
     }
+    function wash(top,bottom) {
+      for (let y=0; y<canvas.height; y++) {
+        ctx.fillStyle = blend(top,bottom,y/(canvas.height-1));
+        ctx.fillRect(0,y,canvas.width,1);
+      }
+    }
     function stone(x,y,w,h,colors) {
-      for (let row=0; row<h; row++) {
-        const edge = Math.floor(w * .48 * Math.pow(Math.abs(2*row/h-1),2.2));
+      for (let row=0; row<h; row+=.5) {
+        const edge = Math.floor(w * .96 * Math.pow(Math.abs(2*row/h-1),2.2))/2;
         const width = w-2*edge;
         const color = colors[row < h*.28 ? 0 : row < h*.72 ? 1 : 2];
-        rect(color,x+edge,y+row,width,1);
+        rect(color,x+edge,y+row,width,.5);
         if (width < 5) continue;
-        rect(colors[2],x+edge+width-2,y+row,2,1);
+        rect(colors[2],x+edge+width-1,y+row,1,.5);
         if (row < h*.45) {
           fine('#f9f4c477',x+edge+1,y+row+.5,2+random(4));
           fine('#d9dfb45a',x+edge+2+random(width-4),y+row,1+random(3));
@@ -38,22 +44,25 @@ function drawPondScenery(panel) {
         for (let fleck=0; fleck<Math.max(1,width/13); fleck++) {
           const left=1+random(width-3);
           const fleckColor=row < h*.52 ? (random(3) ? colors[1] : '#eef0b63b') : colors[random(2)+1];
-          rect(fleckColor,x+edge+left,y+row,Math.min(1+random(3),width-left-1),1);
+          fine(fleckColor,x+edge+left,y+row,Math.min(1+random(3),width-left-1));
         }
       }
     }
     function reed(x,y,height,bend,stalk,leaf,light) {
-      for (let step=0; step<height; step+=2) {
-        const shift = Math.round(bend*(step/height)**2);
-        rect(stalk,x+shift,y-step,2,3);
-        if (step%6!==2) continue;
-        const width = Math.max(2,Math.round(7*(1-step/height)))+random(3);
-        rect(leaf,x+shift-width,y-step-1,width,2);
-        rect(light,x+shift-width,y-step-2,Math.max(1,width-2),1);
-        rect(leaf,x+shift+1,y-step-3,width,2);
-        fine(light,x+shift-width+1,y-step-.5,width);
-        fine(light,x+shift+2,y-step-2.5,width);
-        fine('#d8f6b65b',x+shift+.5,y-step,2);
+      for (let step=0; step<height; step++) {
+        const shift = Math.round(2*bend*(step/height)**2)/2;
+        const stemX = x+shift;
+        rect(stalk,stemX,y-step,1,1.5);
+        if (step%5!==2) continue;
+        const width = Math.max(1.5,5.5*(1-step/height))+random(3);
+        for (const side of [-1,1]) {
+          const leafY = y-step+(side===-1 ? -.5 : -2);
+          const tipX = stemX+side*width;
+          rect(leaf,Math.min(tipX,stemX),leafY,width,.5);
+          rect(leaf,Math.min(tipX+side*.5,stemX+side*1.5),leafY-.5,width*.7,.5);
+          rect(light,Math.min(tipX,stemX),leafY-1,width*.5,.5);
+        }
+        fine('#d8f6b65b',stemX,y-step,2);
       }
     }
     function stroke(x,y,width,palette) {
@@ -65,16 +74,14 @@ function drawPondScenery(panel) {
     }
 
     if (underwater) {
-      for (let y=0; y<H; y++) {
-        rect(blend([118,224,217],[42,107,130],y/(H-1)),0,y,W,1);
-        if (y%2===0) {
-          for(let x=0; x<W; x+=4) rect('#74e4dc35',x+(y%4),y,1,1);
-        }
+      wash([118,224,217],[42,107,130]);
+      for (let y=0; y<H; y+=1.5) {
+        for(let x=0; x<W; x+=3) fine('#74e4dc2c',x+y%3,y);
       }
-      for (let y=0; y<H-12; y+=2) {
-        rect('#baf8df38', W*.24+y*.42,y,Math.max(3,20-y*.24),2);
-        rect('#e7ffe333', W*.24+y*.42+3,y,Math.max(2,6-y*.07),1);
-        rect('#baf8df27', W*.53+y*.32,y,Math.max(2,13-y*.16),2);
+      for (let y=0; y<H-12; y+=.5) {
+        rect('#baf8df2e', W*.24+y*.42,y,Math.max(3,20-y*.24),.5);
+        rect('#e7ffe326', W*.24+y*.42+3,y,Math.max(2,6-y*.07),.5);
+        rect('#baf8df23', W*.53+y*.32,y,Math.max(2,13-y*.16),.5);
       }
       for (let i=0; i<31; i++) {
         const x=random(W), y=2+random(H-16);
@@ -107,12 +114,10 @@ function drawPondScenery(panel) {
       return;
     }
 
-    for (let y=0; y<H; y++) {
-      rect(blend([180,203,151],[81,147,154],y/(H-1)),0,y,W,1);
-      if (y>10 && y%5===0) {
-        rect('#b9e7cc35', W*.25,y,W*.53,1);
-        rect('#e4ebc848',W*.34,y+1,W*.18,1);
-      }
+    wash([180,203,151],[81,147,154]);
+    for (let y=15; y<H; y+=5) {
+      rect('#b9e7cc35', W*.25,y,W*.53,.5);
+      rect('#e4ebc848',W*.34,y+1,W*.18,.5);
     }
     for (let i=0;i<30;i++) {
       const y=random(H), x=random(W);

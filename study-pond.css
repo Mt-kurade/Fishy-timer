@@ -1,14 +1,16 @@
 #study-pond {
-  width: min(100%, 34rem);
-  margin: .9rem auto 0;
-  border: 1px solid var(--b2);
-  border-radius: 16px;
-  overflow: hidden;
-  background: var(--modal);
-  color: var(--text);
-  box-shadow: 0 2px 4px color-mix(in srgb, var(--acc) 8%, transparent),
-    0 12px 30px color-mix(in srgb, var(--acc) 12%, transparent);
+  position: fixed;
+  z-index: 65;
+  left: max(.75rem, env(safe-area-inset-left));
+  bottom: max(.75rem, env(safe-area-inset-bottom));
+  width: min(17.5rem, calc(100vw - 1.5rem));
+  color: #fff;
+  text-shadow: 0 1px 2px #153746, 0 0 5px #153746;
 }
+#study-pond .pond-controls { padding: .3rem 0; gap: .34rem; }
+#study-pond :is(.pond-heading span,.pond-copy,output) { color: inherit; }
+#study-pond [data-pond-note]:empty { display: none; }
+.pond-controls-visible .plan-shell { padding-bottom: 11rem; }
 
 #pond-background {
   position: fixed;
@@ -20,36 +22,21 @@
 }
 #pond-background .pond-under-art,
 #pond-background .pond-surface-art { object-fit: fill; }
-#pond-background .pond-fish { --fish-edge: 90px; width: 87px; height: 60px; }
+#pond-background .pond-fish { --fish-edge: 62px; width: 58px; height: 40px; }
 #pond-background .pond-water::after { opacity: .62; }
 
-/* Put readable surfaces behind the controls while leaving the edges open to the pond. */
-.timer-glass {
+.timer-content {
   width: min(100%, 38rem);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: clamp(.9rem, 3vh, 1.75rem);
   padding: clamp(1rem, 4vw, 2rem);
-  border: 1px solid var(--b2);
-  border-radius: 24px;
-  background: color-mix(in srgb, var(--modal) 84%, transparent);
-  box-shadow: 0 12px 38px #174d5528;
+  text-shadow: 0 0 2px var(--modal), 0 0 6px var(--modal);
 }
-.timer-glass #study-pond {
-  margin-top: 0;
-  box-shadow: none;
-  background: color-mix(in srgb, var(--modal) 74%, transparent);
-}
-.app .side { background: color-mix(in srgb, var(--modal) 93%, transparent); }
-.plan-view.on,
-body.stats-view #stats-page {
-  background: color-mix(in srgb, var(--modal) 92%, transparent);
-  border-radius: 18px;
-}
+.app .side { background: var(--modal); }
 .plan-view.on { padding: clamp(.8rem,2vw,1.6rem); }
 body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
-#today-pond { margin-bottom: 1rem; }
 
 .pond-scene {
   position: relative;
@@ -178,16 +165,27 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 .pond-heading h2 { font-size: 1.06rem; margin: 0; }
 .pond-heading span,.pond-copy { font-size: .77rem; color: var(--dim); }
 .pond-heading span { font-variant-numeric: tabular-nums; }
-.pond-controls progress { width: 100%; height: .47rem; accent-color: var(--acc); }
+.pond-controls progress {
+  appearance: none;
+  width: 100%;
+  height: .47rem;
+  border: 1px solid var(--acc);
+  border-radius: 0;
+  background: var(--modal);
+}
+.pond-controls progress::-webkit-progress-bar { background: var(--modal); }
+.pond-controls progress::-webkit-progress-value { background: var(--acc2); }
+.pond-controls progress::-moz-progress-bar { background: var(--acc2); }
 .pond-controls output { min-height: 1em; font-size: .72rem; color: var(--acc); }
-.pond-feed { border: 1px solid var(--acc); background: var(--acc2); color: var(--text); border-radius: 8px; padding: .35rem .55rem; font: inherit; font-size: .72rem; cursor: pointer; }
+.pond-feed { border: 1px solid var(--acc); background: var(--acc2); color: var(--text); border-radius: 0; padding: .35rem .55rem; font: inherit; font-size: .72rem; cursor: pointer; text-shadow: none; }
 .pond-feed:hover:not(:disabled) { background: var(--acc); color: white; }
 .pond-feed:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .pond-feed:disabled { opacity: .55; cursor: default; }
 @media (max-width: 600px) {
-  #pond-background .pond-fish { --fish-edge: 62px; width: 58px; height: 40px; }
   .app .main { padding: .8rem; }
-  .timer-glass { border-radius: 16px; }
+}
+@media (max-width: 1100px), (max-height: 680px) {
+  .pond-controls-visible .app .main { padding-bottom: 11rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pond-fish,[data-mood="happy"] .fish-sprite-happy,.pond-food,.pond-water::after { animation: none; }

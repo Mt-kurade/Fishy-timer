@@ -123,5 +123,7 @@ test('the app mounts the pond scene outside the timer and planner foreground', (
   const foreground=app.match(/<section id="study-pond"[\s\S]*?<\/section>/)[0];
   assert.match(foreground,/data-pond-feed/);
   assert.doesNotMatch(foreground,/pond-water|<canvas/);
+  assert.match(app,/<\/nav>\s*<section id="study-pond"/);
+  assert.match(styles,/#study-pond\s*\{[^}]*position:\s*fixed;[^}]*left:[^}]*bottom:/);
   assert.match(styles,/#pond-background\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/);
 });
