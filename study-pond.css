@@ -76,20 +76,48 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
   inset: 0;
   display: grid;
   place-items: center;
-  background: linear-gradient(180deg,#98cff1,#b7e2f5 58%,#e4f6fe);
-  color: #233c55;
+  background: #80a896;
+  color: #fff8dc;
   text-align: center;
 }
-.pond-opening-title { display: grid; gap: .45rem; padding: 1rem; }
+.pond-opening-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.pond-opening-title {
+  position: relative;
+  display: grid;
+  gap: .45rem;
+  padding: 1rem;
+  text-shadow: 0 2px 0 #263e38, 0 0 8px #263e38, 0 2px 18px #263e38;
+}
 .pond-opening-title strong { font-size: clamp(2.6rem,11vw,6rem); line-height: 1; }
 .pond-opening-title small { font-size: clamp(.78rem,2.4vw,1rem); letter-spacing: .07em; }
 .pond-opening.pond-dive {
-  animation: pond-dive 2.7s cubic-bezier(.45,.04,.22,1) both;
+  animation: pond-dive var(--pond-scroll-timing, 2.7s cubic-bezier(.45,.04,.22,1)) both;
 }
 
 @keyframes pond-dive {
   0%, 40% { transform: translateY(0); }
-  100% { transform: translateY(-102%); }
+  100% { transform: translateY(-100%); }
+}
+.pond-descending {
+  --pond-scroll-timing: 2.7s cubic-bezier(.45,.04,.22,1);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.pond-descending body > :is(#pond-background,.app-nav,.plan-shell,.app,#stats-page,#study-pond) {
+  pointer-events: none;
+}
+.pond-in-motion body > :is(#pond-background,.app-nav,.plan-shell,.app,#stats-page,#study-pond) {
+  animation: pond-arrive var(--pond-scroll-timing) both;
+}
+@keyframes pond-arrive {
+  0%, 40% { transform: translateY(100dvh); }
+  100% { transform: translateY(0); }
 }
 
 .pond-fish {

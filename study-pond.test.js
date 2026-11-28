@@ -134,28 +134,52 @@ test('the app mounts the pond scene outside the timer and planner foreground', (
   assert.match(styles,/#pond-background\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/);
 });
 
-test('the sky title opens once per local date before the page reveals the task view', () => {
+test('the pond surface title opens once per local date before the page reveals the task view', () => {
   const app=fs.readFileSync('index.html','utf8');
   const openingStart=app.indexOf('<div id="pond-opening"');
   const backgroundStart=app.indexOf('<div id="pond-background"');
   const openingMarkup=app.slice(openingStart,backgroundStart);
   assert.match(openingMarkup,/<strong>fishy timer<\/strong>\s*<small>developed my mt kurade<\/small>/);
-  assert.doesNotMatch(openingMarkup,/<canvas|<nav|<button/);
+  assert.match(openingMarkup,/<canvas class="pond-opening-art"/);
+  assert.doesNotMatch(openingMarkup,/<nav|<button/);
   assert.match(app,/history\.replaceState\(null,'','#today'\)/);
   const script=openingMarkup.match(/<script>([\s\S]*?)<\/script>/)[1];
   const storage=new Map();
-  const opening={hidden:true,classList:{add(){}},addEventListener(){}};
+  const art={};
+  const opening={hidden:true,querySelector:()=>art,classList:{add(){}},addEventListener(){}};
   let dismiss;
+  let ready;
+  let start;
+  const layers=[];
+  const rootClasses=new Set();
+  const taskView={inert:false};
   const preview=vm.createContext({
     localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
-    document:{getElementById:()=>opening},matchMedia:()=>({matches:false}),
+    document:{
+      getElementById:()=>opening, querySelectorAll:()=>[taskView],
+      documentElement:{classList:{add:name=>rootClasses.add(name),remove:(...names)=>names.forEach(name=>rootClasses.delete(name)),contains:name=>rootClasses.has(name)}},
+      addEventListener:(_,fn)=>{ready=fn;}
+    },
+    window:{innerWidth:900,innerHeight:600,addEventListener:(_,fn)=>{start=fn;}},
+    drawPondArtwork:(canvas,underwater)=>layers.push({canvas,underwater}),
+    matchMedia:()=>({matches:false}),
     setTimeout:fn=>{dismiss=fn;}
   });
   vm.runInContext(script,preview);
   assert.equal(opening.hidden,false);
+  assert.deepEqual(layers,[{canvas:art,underwater:false}]);
+  ready();
+  assert.equal(rootClasses.has('pond-descending'),true);
+  assert.equal(taskView.inert,true);
+  start();
+  assert.equal(rootClasses.has('pond-in-motion'),true);
   dismiss();
+  assert.equal(rootClasses.has('pond-descending'),false);
+  assert.equal(rootClasses.has('pond-in-motion'),false);
+  assert.equal(taskView.inert,false);
   vm.runInContext(script,preview);
   assert.equal(opening.hidden,true);
+  assert.equal(layers.length,1);
 });
 
 test('a stale pond script cannot prevent the planner from rendering', () => {
