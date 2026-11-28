@@ -5,12 +5,29 @@ const vm = require('node:vm');
 
 const context = vm.createContext({createFishColorCycle:()=>()=>'#abcdef'});
 vm.runInContext(fs.readFileSync('study-pond.js','utf8'), context);
-const {pondRewards, pondTaskOutcome, rollStudyPond} = context;
+const {pondEarnedFood, pondTaskOutcome, rollStudyPond, newStudyPond, buyPondFish, pondSpendableSeconds} = context;
 
-test('completed tasks and every half-hour earn food, on-time tasks grow the school', () => {
-  const reward = pondRewards(3,{seconds:3600,completed:3,onTime:2});
-  assert.equal(reward.fish,5);
-  assert.equal(reward.food,5);
+test('study and completed tasks earn food while the pond starts with exactly two fish', () => {
+  const activity={seconds:3600,completed:3,onTime:2};
+  assert.equal(pondEarnedFood(activity),5);
+  const pond=newStudyPond('2026-11-28');
+  assert.equal(pond.fish.join(', '),'Koi, Rainbow trout');
+  assert.equal(buyPondFish(pond,activity,'common'),pond);
+});
+
+test('the shop deducts study credits at the two, three, and five hour prices', () => {
+  const start=newStudyPond('2026-11-28');
+  const fiveHours={seconds:18000};
+  const common=buyPondFish(start,fiveHours,'common');
+  assert.equal(common.fish.at(-1),'Bluegill');
+  assert.equal(pondSpendableSeconds(common,fiveHours),10800);
+  const special=buyPondFish(common,fiveHours,'special');
+  assert.equal(special.fish.at(-1),'Fantail goldfish');
+  assert.equal(pondSpendableSeconds(special,fiveHours),0);
+  assert.equal(buyPondFish(special,fiveHours,'shrimp'),special);
+  const shrimp=buyPondFish(start,fiveHours,'shrimp');
+  assert.equal(shrimp.fish.at(-1),'Cherry shrimp');
+  assert.equal(buyPondFish(shrimp,{seconds:36000},'shrimp'),shrimp);
 });
 
 test('a late completion earns food but no fish, and an unfinished task earns neither', () => {
@@ -25,20 +42,21 @@ test('a late completion earns food but no fish, and an unfinished task earns nei
 });
 
 test('a closed day carries the school forward only when study reaches three hours', () => {
-  const saved = {day:'2026-11-28',baseFish:3,fed:1,loss:0};
-  const activity = {seconds:10800,completed:3,onTime:2};
+  const activity = {seconds:10800,completed:3};
+  const saved = buyPondFish(newStudyPond('2026-11-28'),activity,'special');
   const success = rollStudyPond(saved,'2026-11-29',()=>activity);
-  assert.equal(success.baseFish,5);
+  assert.equal(success.fish,saved.fish);
+  assert.equal(success.spent,0);
   assert.equal(success.fed,0);
   const missed = rollStudyPond(saved,'2026-11-30',day =>
     day === saved.day ? {...activity,seconds:10799} : {seconds:0,completed:0,onTime:0});
-  assert.equal(missed.baseFish,0);
-  assert.equal(missed.loss,5);
-  assert.equal(pondRewards(missed.baseFish,{seconds:1800,completed:0,onTime:0}).fish,1);
+  assert.equal(missed.fish.join(', '),'Koi, Rainbow trout');
+  assert.equal(missed.loss,saved.fish);
+  assert.equal(missed.spent,0);
 });
 
 test('a below-target study total has no effect on the school until the date changes', () => {
-  const saved = {day:'2026-11-28',baseFish:3,fed:0,loss:0};
+  const saved = newStudyPond('2026-11-28');
   const sameDay = rollStudyPond(saved,saved.day,()=>assert.fail('The day is still in progress'));
   assert.equal(sameDay,saved);
 });
@@ -129,8 +147,8 @@ test('the app mounts the pond scene outside the timer and planner foreground', (
   const foreground=app.match(/<section id="study-pond"[\s\S]*?<\/section>/)[0];
   assert.match(foreground,/data-pond-feed/);
   assert.doesNotMatch(foreground,/pond-water|<canvas|<progress/);
-  assert.match(app,/<\/nav>\s*<section id="study-pond"/);
-  assert.match(styles,/#study-pond\s*\{[^}]*position:\s*fixed;[^}]*left:[^}]*bottom:/);
+  assert.match(app,/<\/nav>\s*<div id="pond-dock" hidden>[\s\S]*?<details id="pond-shop">/);
+  assert.match(styles,/#pond-dock\s*\{[^}]*position:\s*fixed;[^}]*left:[^}]*bottom:/);
   assert.match(styles,/#pond-background\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/);
 });
 
@@ -139,7 +157,7 @@ test('the pond surface title opens once per local date before the page reveals t
   const openingStart=app.indexOf('<div id="pond-opening"');
   const backgroundStart=app.indexOf('<div id="pond-background"');
   const openingMarkup=app.slice(openingStart,backgroundStart);
-  assert.match(openingMarkup,/<strong>fishy timer<\/strong>\s*<small>developed my mt kurade<\/small>/);
+  assert.match(openingMarkup,/<strong>fishy timer<\/strong>\s*<small>developed by mt kurade<\/small>/);
   assert.match(openingMarkup,/<canvas class="pond-opening-art"/);
   assert.doesNotMatch(openingMarkup,/<nav/);
   assert.match(openingMarkup,/<button type="button" id="pond-start-dive" hidden>/);

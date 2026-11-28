@@ -356,11 +356,13 @@ function createPixelFish(doc, index, color, mood = 'calm') {
   return canvas;
 }
 
-function appendPixelFish(fish, index, color, lost = false) {
-  const spriteIndex = pondSpriteOrder[index % pondSpriteOrder.length] + (index >= pondSpriteOrder.length ? pondSpriteOrder.length : 0);
+function appendPixelFish(fish, index, color, lost = false, species = null) {
+  const ownedSprite = fishSpriteShapes.findIndex(sprite=>sprite.name===species);
+  const spriteIndex = ownedSprite >= 0 ? ownedSprite :
+    pondSpriteOrder[index % pondSpriteOrder.length] + (index >= pondSpriteOrder.length ? pondSpriteOrder.length : 0);
   const {bed} = fishSpriteShapes[spriteIndex % fishSpriteShapes.length];
   if (bed !== undefined && !lost) {
-    const restingSpot = index >= pondSpriteOrder.length ? bed + 3 : bed;
+    const restingSpot = ownedSprite < 0 && index >= pondSpriteOrder.length ? bed + 3 : bed;
     fish.classList.add('pond-bottom');
     fish.dataset.bed = String(restingSpot);
   }

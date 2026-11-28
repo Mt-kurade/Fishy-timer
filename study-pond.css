@@ -1,12 +1,26 @@
-#study-pond {
+#pond-dock {
   position: fixed;
   z-index: 65;
   left: max(.75rem, env(safe-area-inset-left));
   bottom: max(.75rem, env(safe-area-inset-bottom));
-  width: min(17.5rem, calc(100vw - 1.5rem));
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: .55rem 1rem;
+  max-width: calc(100vw - 1.5rem);
   color: #fff;
   text-shadow: 0 1px 2px #153746, 0 0 5px #153746;
 }
+#pond-dock[hidden] { display: none; }
+#study-pond { width: min(17.5rem,calc(100vw - 1.5rem)); }
+#pond-shop { position: relative; width: min(14rem,calc(100vw - 1.5rem)); font-size: .78rem; }
+#pond-shop summary { cursor: pointer; padding: .4rem .6rem; border: 1px solid var(--b2); background: var(--acc2); color: var(--text); text-shadow: none; }
+#pond-shop summary span { float: right; margin-left: .4rem; }
+.pond-shop-offers {
+  position: absolute; inset: auto 0 calc(100% + .25rem); display: grid; gap: .4rem;
+  padding: .65rem; background: var(--modal); border: 1px solid var(--b2); color: var(--text); text-shadow: none;
+}
+.pond-shop-offers button { text-align: left; }
 #study-pond .pond-controls { padding: .3rem 0; gap: .34rem; }
 #study-pond :is(.pond-heading span,.pond-copy,output) { color: inherit; }
 #study-pond [data-pond-note]:empty { display: none; }
@@ -120,10 +134,10 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
   overflow: hidden;
   overscroll-behavior: none;
 }
-.pond-descending body > :is(#pond-background,.app-nav,.plan-shell,.app,#stats-page,#study-pond) {
+.pond-descending body > :is(#pond-background,.app-nav,.plan-shell,.app,#stats-page,#pond-dock) {
   pointer-events: none;
 }
-.pond-in-motion body > :is(#pond-background,.app-nav,.plan-shell,.app,#stats-page,#study-pond) {
+.pond-in-motion body > :is(#pond-background,.app-nav,.plan-shell,.app,#stats-page,#pond-dock) {
   animation: pond-arrive var(--pond-scroll-timing) both;
 }
 @keyframes pond-arrive {
