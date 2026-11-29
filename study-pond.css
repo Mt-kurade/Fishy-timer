@@ -42,6 +42,8 @@
 }
 #pond-background .pond-under-art { object-fit: fill; }
 #pond-background .pond-fish { --fish-edge: 62px; width: 58px; height: 40px; }
+#pond-background .pond-school .pond-fish { pointer-events: auto; cursor: pointer; }
+.pond-descending #pond-background .pond-school .pond-fish { pointer-events: none; }
 #pond-background .pond-water::after { opacity: .62; }
 
 .timer-content {
@@ -162,12 +164,24 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 }
 .pond-fish:nth-child(even) { animation-direction: reverse; }
 .pond-fish:nth-child(even) .fish-sprite { scale: -1 1; }
+.pond-fish:not(.pond-lost)::after {
+  content: "z z";
+  position: absolute;
+  left: 62%;
+  top: -.65rem;
+  color: #effffa;
+  text-shadow: 1px 1px #285565;
+  font: bold .7rem monospace;
+  opacity: 0;
+  animation: pond-nap var(--swim-time) var(--swim-delay) linear infinite;
+  animation-direction: inherit;
+}
 .pond-fish.pond-bottom {
   top: auto;
   left: var(--bed-x);
   bottom: var(--bed-y);
   transform: translateX(-50%);
-  animation: none;
+  animation: pond-bed-idle var(--swim-time) var(--swim-delay) linear infinite;
 }
 .pond-bottom[data-bed="0"] { --bed-x: 25%; --bed-y: 4%; }
 .pond-bottom[data-bed="1"] { --bed-x: 55%; --bed-y: 5%; }
@@ -177,16 +191,31 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 .pond-bottom[data-bed="5"] { --bed-x: 12%; --bed-y: 8%; }
 .pond-bottom[data-bed="6"] { --bed-x: 35%; --bed-y: 3%; }
 .pond-bottom[data-bed="7"] { --bed-x: 47%; --bed-y: 10%; }
-.pond-bottom[data-bed="8"] { --bed-x: 66%; --bed-y: 3%; }
+.pond-bottom[data-bed="8"] { --bed-x: 66%; --bed-y: 3%; --bed-hop: -2px; --bed-shuffle: 0px; }
 .pond-bottom[data-bed="9"] { --bed-x: 88%; --bed-y: 9%; }
 .pond-fish.pond-feeding { animation-play-state: paused; z-index: 2; }
 .pond-fish.pond-feeding .fish-sprite { scale: var(--feed-face) 1; }
+.pond-fish.pond-feeding::after { animation: none; }
+.pond-fish.pond-woken::after { visibility: hidden; }
+.pond-fish.pond-poked::before {
+  content: "✦";
+  position: absolute;
+  left: 68%;
+  top: -.75rem;
+  z-index: 1;
+  color: #fff4b7;
+  text-shadow: 1px 1px #285565;
+  font: bold .85rem monospace;
+  animation: pond-poke-pop .65s ease-out both;
+}
+.pond-fish.pond-poked.pond-woken::before { content: "!"; }
 .fish-sprite { display: none; width: 100%; height: 100%; image-rendering: pixelated; }
 .fish-sprite-calm,.fish-sprite-lost { display: block; }
 [data-mood="happy"] .fish-sprite-calm,[data-mood="sad"] .fish-sprite-calm { display: none; }
 [data-mood="happy"] .fish-sprite-happy { display: block; animation: pond-wiggle .42s steps(3,end) 5 alternate; }
 [data-mood="sad"] .fish-sprite-sad { display: block; }
 [data-mood="happy"] .pond-bottom .fish-sprite-happy { animation: none; }
+.pond-fish.pond-poked:not(.pond-feeding) .fish-sprite { animation: pond-poke-wiggle .46s ease-out both; }
 .pond-lost {
   left: var(--float-left);
   filter: saturate(.3);
@@ -208,10 +237,33 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 }
 @keyframes pond-swim {
   0% { left: calc(-1 * var(--fish-edge,62px)); transform: translateY(0); }
-  26% { transform: translateY(-5px); }
-  50% { transform: translateY(-2px); }
-  74% { transform: translateY(4px); }
+  24% { left: 24%; transform: translateY(0); }
+  29% { transform: translateY(-20px) rotate(-8deg); }
+  35% { left: 40%; transform: translateY(0); }
+  53%, 70% { left: 58%; transform: translateY(3px) rotate(3deg); }
+  84% { left: 83%; transform: translateY(-5px); }
   100% { left: calc(100% + var(--fish-edge,62px)); transform: translateY(0); }
+}
+@keyframes pond-bed-idle {
+  0%, 25%, 43%, 76%, 100% { transform: translateX(-50%); }
+  31% { transform: translate(calc(-50% + var(--bed-shuffle,5px)),var(--bed-hop,-7px)) rotate(-5deg); }
+  36% { transform: translate(calc(-50% + var(--bed-shuffle,5px)),0) rotate(3deg); }
+  53%, 70% { transform: translateX(-50%) scaleY(.92); }
+}
+@keyframes pond-nap {
+  0%, 53%, 71%, 100% { opacity: 0; }
+  57% { opacity: 1; transform: translateY(3px); }
+  67% { opacity: 1; transform: translateY(-6px); }
+}
+@keyframes pond-poke-pop {
+  from { transform: scale(.6); }
+  35% { transform: translateY(-5px) scale(1.15); opacity: 1; }
+  to { transform: translateY(-12px); opacity: 0; }
+}
+@keyframes pond-poke-wiggle {
+  0%, 100% { transform: none; }
+  30% { transform: translateY(-8px) rotate(-9deg); }
+  62% { transform: translateY(-2px) rotate(6deg); }
 }
 @keyframes pond-wiggle { to { transform: translateY(-5px) rotate(7deg); } }
 @keyframes pond-float { from { transform: rotate(155deg); } to { top: 8px; transform: rotate(180deg); } }
@@ -239,7 +291,9 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
   .pond-controls-visible .app .main { padding-bottom: 11rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pond-fish,[data-mood="happy"] .fish-sprite-happy,.pond-food,.pond-water::after { animation: none; }
+  .pond-fish,.pond-fish.pond-bottom,.pond-fish:not(.pond-lost)::after,.pond-fish.pond-poked::before,
+  .pond-fish.pond-poked:not(.pond-feeding) .fish-sprite,
+  [data-mood="happy"] .fish-sprite-happy,.pond-food,.pond-water::after { animation: none; }
   .pond-fish { left: var(--float-left); }
   .pond-lost { top: 8px; transform: rotate(180deg); }
 }

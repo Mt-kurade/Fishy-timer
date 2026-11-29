@@ -7,6 +7,15 @@ const context = vm.createContext({createFishColorCycle:()=>()=>'#abcdef'});
 vm.runInContext(fs.readFileSync('study-pond.js','utf8'), context);
 const {pondEarnedFood, pondTaskOutcome, rollStudyPond, newStudyPond, buyPondFish, pondSpendableSeconds} = context;
 
+test('pond taps target the closest fish under the pointer', () => {
+  const fish = (left,width) => ({getBoundingClientRect:()=>({left,right:left+width,top:0,bottom:30,width,height:30})});
+  const first=fish(3,30), second=fish(20,30);
+  const school={children:[first,second]};
+  assert.equal(context.pondFishAtPoint(school,30,12),second);
+  assert.equal(context.pondFishAtPoint(school,8,12),first);
+  assert.equal(context.pondFishAtPoint(school,60,12),undefined);
+});
+
 test('study and completed tasks earn food while the pond starts with exactly two fish', () => {
   const activity={seconds:3600,completed:3,onTime:2};
   assert.equal(pondEarnedFood(activity),5);

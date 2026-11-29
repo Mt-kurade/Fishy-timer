@@ -86,6 +86,20 @@ function pondTaskOutcome(task, day) {
   return {completed:1,onTime:Number(onTime)};
 }
 
+function pondFishAtPoint(school, x, y) {
+  let closest;
+  let distance = Infinity;
+  for (const fish of school.children) {
+    const box = fish.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0 || x < box.left || x > box.right || y < box.top || y > box.bottom) continue;
+    const offset = Math.hypot(x-(box.left+box.width/2),y-(box.top+box.height/2));
+    if (offset >= distance) continue;
+    closest = fish;
+    distance = offset;
+  }
+  return closest;
+}
+
 const StudyPond = (() => {
   let saved;
   let panel;
@@ -101,6 +115,7 @@ const StudyPond = (() => {
   let sceneryFrame;
   let seenOverdue = new Set();
   const nextColor = createFishColorCycle();
+  const pokeTimers = new WeakMap();
 
   function load() {
     try {
@@ -200,6 +215,25 @@ const StudyPond = (() => {
     moodTimer = setTimeout(() => { scene.dataset.mood = 'calm'; }, 6000);
   }
 
+  function pokeFish(event) {
+    if (event.defaultPrevented || event.button !== 0 || document.documentElement.classList.contains('pond-descending')) return;
+    if (event.target.closest?.('button,a,input,select,textarea,summary,label,#pond-dock,.app-nav,.side,.timer-content,.plan-view,.panel,.stat-card,.ovl,.plan-modal')) return;
+    const school = scene.querySelector('.pond-school');
+    const fish = pondFishAtPoint(school,event.clientX,event.clientY);
+    if (!fish) return;
+
+    const sleeping = !fish.classList.contains('pond-woken') && Number(getComputedStyle(fish,'::after').opacity) > .05;
+    clearTimeout(pokeTimers.get(fish));
+    fish.classList.remove('pond-poked');
+    void fish.offsetWidth;
+    fish.classList.add('pond-poked');
+    pokeTimers.set(fish,setTimeout(() => fish.classList.remove('pond-poked'),650));
+    if (sleeping) {
+      fish.classList.add('pond-woken');
+      setTimeout(() => fish.classList.remove('pond-woken'),3000);
+    }
+  }
+
   function feed() {
     refresh();
     const pond = load();
@@ -263,6 +297,7 @@ const StudyPond = (() => {
       });
       panel.querySelector('[data-pond-feed]').addEventListener('click', feed);
       renderShopCatalogue();
+      document.addEventListener('click',pokeFish);
       window.addEventListener('storage', event => {
         if (event.key === POND_STORAGE_KEY) refresh();
       });
