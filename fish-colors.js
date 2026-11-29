@@ -288,12 +288,38 @@ const fishSpriteShapes = [
       '...........dlsdd',
       '............dd'
     ]
-  }
+  },
+  {name:'Octopus', atlas:[58,90,358,325]},
+  {name:'Lobster', atlas:[461,115,423,293], bed:5},
+  {name:'Hermit crab', atlas:[937,114,359,298], bed:6},
+  {name:'Clam', atlas:[1368,126,337,283], bed:7},
+  {name:'Barnacles', atlas:[58,527,351,288], bed:8},
+  {name:'Nudibranch', atlas:[457,536,395,261], bed:9},
+  {name:'Cuttlefish', atlas:[901,561,418,239]}
 ];
 
 // Reveal a rocky-bed resident in the starter school and two as the pond grows.
 const pondSpriteOrder = [0,9,1,10,2,11,3,4,5,6,7,8];
-const swimmingFishIndexes = fishSpriteShapes.flatMap((species,index) => species.bed === undefined ? [index] : []);
+const swimmingFishIndexes = fishSpriteShapes.flatMap((species,index) => species.rows && species.bed === undefined ? [index] : []);
+let seaCreatureAtlas;
+
+function drawSeaCreature(canvas, [x,y,width,height]) {
+  if (!seaCreatureAtlas) {
+    seaCreatureAtlas = document.createElement('img');
+    seaCreatureAtlas.src = new URL('sea-creatures.png',document.baseURI).href;
+  }
+  function draw() {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const scale = Math.min(54/width,36/height);
+    const w = Math.round(width*scale);
+    const h = Math.round(height*scale);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(seaCreatureAtlas,x,y,width,height,Math.round((canvas.width-w)/2),36-h,w,h);
+  }
+  if (seaCreatureAtlas.complete && seaCreatureAtlas.naturalWidth) draw();
+  else seaCreatureAtlas.addEventListener('load',draw,{once:true});
+}
 
 function drawPixelFish(canvas, index, color, mood) {
   const {rows, face, mark, base:speciesColor} = fishSpriteShapes[index % fishSpriteShapes.length];
@@ -350,6 +376,13 @@ function drawPixelFish(canvas, index, color, mood) {
 
 function createPixelFish(doc, index, color, mood = 'calm') {
   const canvas = doc.createElement('canvas');
+  const sprite = fishSpriteShapes[index % fishSpriteShapes.length];
+  if (sprite.atlas) {
+    canvas.width = 58;
+    canvas.height = 40;
+    drawSeaCreature(canvas,sprite.atlas);
+    return canvas;
+  }
   canvas.width = 29;
   canvas.height = 20;
   drawPixelFish(canvas,index,color,mood);
@@ -359,7 +392,7 @@ function createPixelFish(doc, index, color, mood = 'calm') {
 function appendPixelFish(fish, index, color, lost = false, species = null) {
   const ownedSprite = fishSpriteShapes.findIndex(sprite=>sprite.name===species);
   const spriteIndex = ownedSprite >= 0 ? ownedSprite :
-    pondSpriteOrder[index % pondSpriteOrder.length] + (index >= pondSpriteOrder.length ? pondSpriteOrder.length : 0);
+    pondSpriteOrder[index % pondSpriteOrder.length] + (index >= pondSpriteOrder.length ? fishSpriteShapes.length : 0);
   const {bed} = fishSpriteShapes[spriteIndex % fishSpriteShapes.length];
   if (bed !== undefined && !lost) {
     const restingSpot = ownedSprite < 0 && index >= pondSpriteOrder.length ? bed + 3 : bed;

@@ -12,7 +12,14 @@ const POND_PRICE_HOURS = {
   'Freshwater angelfish':3,
   'Hillstream loach':3,
   'Bristlenose pleco':3,
-  'Cherry shrimp':5
+  'Cherry shrimp':5,
+  'Barnacles':1,
+  'Clam':2,
+  'Hermit crab':3,
+  'Nudibranch':3,
+  'Cuttlefish':4,
+  'Lobster':5,
+  'Octopus':6
 };
 
 function pondLocalDay(date = new Date()) {

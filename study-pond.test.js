@@ -35,8 +35,18 @@ test('the shop catalogue covers every species with sprite artwork', () => {
   const catalogue = vm.createContext({});
   vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+'\n'+fs.readFileSync('study-pond.js','utf8')+
     '\nthis.listed = [...POND_STARTERS,...Object.keys(POND_PRICE_HOURS)]; this.drawn = fishSpriteShapes.map(sprite=>sprite.name);',catalogue);
-  assert.equal(catalogue.listed.length,12);
+  assert.equal(catalogue.listed.length,19);
   assert.deepEqual([...catalogue.listed].sort(),[...catalogue.drawn].sort());
+});
+
+test('the supplied creatures are purchased individually, with shellfish priced below lobster and octopus', () => {
+  const start=newStudyPond('2026-11-29');
+  assert.equal(buyPondFish(start,{seconds:3600},'Barnacles').spent,3600);
+  assert.equal(buyPondFish(start,{seconds:7200},'Clam').spent,7200);
+  assert.equal(buyPondFish(start,{seconds:7200},'Lobster'),start);
+  assert.equal(buyPondFish(start,{seconds:18000},'Lobster').spent,18000);
+  assert.equal(buyPondFish(start,{seconds:18000},'Octopus'),start);
+  assert.equal(buyPondFish(start,{seconds:21600},'Octopus').spent,21600);
 });
 
 test('a late completion earns food but no fish, and an unfinished task earns neither', () => {
@@ -87,7 +97,7 @@ test('pixel fish use aligned pixels, distinct silhouettes, and distinct expressi
     sprites.drawPixelFish({getContext:()=>ctx},index,'#d65c89',mood);
     return pixels;
   }
-  const names = sprites.species.map(species=>species.name);
+  const names = sprites.species.filter(species=>species.rows).map(species=>species.name);
   assert.equal(names.length,12);
   assert.equal(new Set(names).size,names.length);
   const silhouettes = names.map((_,index) => [...render(index,'calm').keys()].sort().join('|'));
@@ -96,6 +106,37 @@ test('pixel fish use aligned pixels, distinct silhouettes, and distinct expressi
     const frames = ['calm','happy','sad','lost'].map(mood => JSON.stringify([...render(index,mood)]));
     assert.equal(new Set(frames).size,4);
   }
+});
+
+test('the seven imported creatures use distinct crops from the transparent sprite sheet', () => {
+  const image=fs.readFileSync('sea-creatures.png');
+  assert.equal(image[25],6); // RGBA PNG
+  const width=image.readUInt32BE(16), height=image.readUInt32BE(20);
+  const draws=[];
+  const atlas={complete:true,naturalWidth:width};
+  const doc={
+    baseURI:'https://example.test/Fishy-timer/index.html',
+    createElement:type=>type==='img'?atlas:{getContext:()=>({drawImage:(_,...crop)=>draws.push(crop)})}
+  };
+  const c=vm.createContext({document:doc,URL});
+  vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+
+    '\nthis.sprites=fishSpriteShapes;this.swimmers=swimmingFishIndexes;',c);
+  const imported=c.sprites.filter(sprite=>sprite.atlas);
+  assert.equal(imported.length,7);
+  const beds=imported.filter(sprite=>sprite.bed!==undefined).map(sprite=>sprite.bed);
+  assert.equal(new Set(beds).size,5);
+  for (const sprite of imported) {
+    const index=c.sprites.indexOf(sprite);
+    const canvas=c.createPixelFish(doc,index);
+    assert.equal(canvas.width,58);
+    assert.equal(canvas.height,40);
+    assert.ok(!c.swimmers.includes(index));
+    const [x,y,w,h]=sprite.atlas;
+    assert.ok(x>=0&&y>=0&&x+w<=width&&y+h<=height);
+    assert.deepEqual(draws.at(-1).slice(0,4),[x,y,w,h]);
+  }
+  assert.equal(atlas.src,'https://example.test/Fishy-timer/sea-creatures.png');
+  assert.equal(new Set(draws.map(draw=>draw.slice(0,4).join(','))).size,7);
 });
 
 test('feeding gathers the nearest visible fish and releases them after the snack', () => {

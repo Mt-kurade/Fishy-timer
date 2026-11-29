@@ -174,6 +174,11 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 .pond-bottom[data-bed="2"] { --bed-x: 77%; --bed-y: 4%; }
 .pond-bottom[data-bed="3"] { --bed-x: 40%; --bed-y: 3%; }
 .pond-bottom[data-bed="4"] { --bed-x: 90%; --bed-y: 3%; }
+.pond-bottom[data-bed="5"] { --bed-x: 12%; --bed-y: 8%; }
+.pond-bottom[data-bed="6"] { --bed-x: 35%; --bed-y: 3%; }
+.pond-bottom[data-bed="7"] { --bed-x: 47%; --bed-y: 10%; }
+.pond-bottom[data-bed="8"] { --bed-x: 66%; --bed-y: 3%; }
+.pond-bottom[data-bed="9"] { --bed-x: 88%; --bed-y: 9%; }
 .pond-fish.pond-feeding { animation-play-state: paused; z-index: 2; }
 .pond-fish.pond-feeding .fish-sprite { scale: var(--feed-face) 1; }
 .fish-sprite { display: none; width: 100%; height: 100%; image-rendering: pixelated; }
