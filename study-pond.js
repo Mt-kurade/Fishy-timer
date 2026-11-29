@@ -19,7 +19,12 @@ const POND_PRICE_HOURS = {
   'Nudibranch':3,
   'Cuttlefish':4,
   'Lobster':5,
-  'Octopus':6
+  'Octopus':6,
+  'Neon tetra':2,
+  'Pea puffer':3,
+  'Betta':4,
+  'Seahorse':5,
+  'Longnose gar':5
 };
 
 function pondLocalDay(date = new Date()) {

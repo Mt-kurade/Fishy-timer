@@ -35,7 +35,7 @@ test('the shop catalogue covers every species with sprite artwork', () => {
   const catalogue = vm.createContext({});
   vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+'\n'+fs.readFileSync('study-pond.js','utf8')+
     '\nthis.listed = [...POND_STARTERS,...Object.keys(POND_PRICE_HOURS)]; this.drawn = fishSpriteShapes.map(sprite=>sprite.name);',catalogue);
-  assert.equal(catalogue.listed.length,19);
+  assert.equal(catalogue.listed.length,24);
   assert.deepEqual([...catalogue.listed].sort(),[...catalogue.drawn].sort());
 });
 
@@ -108,21 +108,24 @@ test('pixel fish use aligned pixels, distinct silhouettes, and distinct expressi
   }
 });
 
-test('the seven imported creatures use distinct crops from the transparent sprite sheet', () => {
-  const image=fs.readFileSync('sea-creatures.png');
-  assert.equal(image[25],6); // RGBA PNG
-  const width=image.readUInt32BE(16), height=image.readUInt32BE(20);
+test('the imported creatures use distinct crops from their transparent PNGs', () => {
   const draws=[];
-  const atlas={complete:true,naturalWidth:width};
+  let loaded=0;
   const doc={
     baseURI:'https://example.test/Fishy-timer/index.html',
-    createElement:type=>type==='img'?atlas:{getContext:()=>({drawImage:(_,...crop)=>draws.push(crop)})}
+    createElement(type) {
+      if (type==='img') {
+        loaded++;
+        return {complete:true,naturalWidth:1};
+      }
+      return {getContext:()=>({drawImage:(image,...crop)=>draws.push({src:image.src,crop})})};
+    }
   };
   const c=vm.createContext({document:doc,URL});
   vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+
     '\nthis.sprites=fishSpriteShapes;this.swimmers=swimmingFishIndexes;',c);
   const imported=c.sprites.filter(sprite=>sprite.atlas);
-  assert.equal(imported.length,7);
+  assert.equal(imported.length,12);
   const beds=imported.filter(sprite=>sprite.bed!==undefined).map(sprite=>sprite.bed);
   assert.equal(new Set(beds).size,5);
   for (const sprite of imported) {
@@ -131,12 +134,17 @@ test('the seven imported creatures use distinct crops from the transparent sprit
     assert.equal(canvas.width,58);
     assert.equal(canvas.height,40);
     assert.ok(!c.swimmers.includes(index));
+    const filename=sprite.image||'sea-creatures.png';
+    const image=fs.readFileSync(filename);
+    assert.equal(image[25],6); // RGBA PNG
+    const width=image.readUInt32BE(16), height=image.readUInt32BE(20);
     const [x,y,w,h]=sprite.atlas;
     assert.ok(x>=0&&y>=0&&x+w<=width&&y+h<=height);
-    assert.deepEqual(draws.at(-1).slice(0,4),[x,y,w,h]);
+    assert.deepEqual(draws.at(-1).crop.slice(0,4),[x,y,w,h]);
+    assert.equal(draws.at(-1).src,`https://example.test/Fishy-timer/${filename}`);
   }
-  assert.equal(atlas.src,'https://example.test/Fishy-timer/sea-creatures.png');
-  assert.equal(new Set(draws.map(draw=>draw.slice(0,4).join(','))).size,7);
+  assert.equal(loaded,6);
+  assert.equal(new Set(draws.map(({src,crop})=>src+crop.slice(0,4).join(','))).size,12);
 });
 
 test('feeding gathers the nearest visible fish and releases them after the snack', () => {

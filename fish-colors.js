@@ -295,18 +295,25 @@ const fishSpriteShapes = [
   {name:'Clam', atlas:[1368,126,337,283], bed:7},
   {name:'Barnacles', atlas:[58,527,351,288], bed:8},
   {name:'Nudibranch', atlas:[457,536,395,261], bed:9},
-  {name:'Cuttlefish', atlas:[901,561,418,239]}
+  {name:'Cuttlefish', atlas:[901,561,418,239]},
+  {name:'Betta', image:'betta.png', atlas:[228,156,1041,761]},
+  {name:'Neon tetra', image:'neon-tetra.png', atlas:[252,276,985,477]},
+  {name:'Pea puffer', image:'pea-puffer.png', atlas:[280,184,825,665]},
+  {name:'Seahorse', image:'seahorse.png', atlas:[476,112,565,837]},
+  {name:'Longnose gar', image:'longnose-gar.png', atlas:[84,340,1357,389]}
 ];
 
 // Reveal a rocky-bed resident in the starter school and two as the pond grows.
 const pondSpriteOrder = [0,9,1,10,2,11,3,4,5,6,7,8];
 const swimmingFishIndexes = fishSpriteShapes.flatMap((species,index) => species.rows && species.bed === undefined ? [index] : []);
-let seaCreatureAtlas;
+const importedFishImages = new Map();
 
-function drawSeaCreature(canvas, [x,y,width,height]) {
-  if (!seaCreatureAtlas) {
-    seaCreatureAtlas = document.createElement('img');
-    seaCreatureAtlas.src = new URL('sea-creatures.png',document.baseURI).href;
+function drawImportedFish(canvas, {atlas:[x,y,width,height],image='sea-creatures.png'}) {
+  let source = importedFishImages.get(image);
+  if (!source) {
+    source = document.createElement('img');
+    source.src = new URL(image,document.baseURI).href;
+    importedFishImages.set(image,source);
   }
   function draw() {
     const ctx = canvas.getContext('2d');
@@ -315,10 +322,10 @@ function drawSeaCreature(canvas, [x,y,width,height]) {
     const w = Math.round(width*scale);
     const h = Math.round(height*scale);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(seaCreatureAtlas,x,y,width,height,Math.round((canvas.width-w)/2),36-h,w,h);
+    ctx.drawImage(source,x,y,width,height,Math.round((canvas.width-w)/2),36-h,w,h);
   }
-  if (seaCreatureAtlas.complete && seaCreatureAtlas.naturalWidth) draw();
-  else seaCreatureAtlas.addEventListener('load',draw,{once:true});
+  if (source.complete && source.naturalWidth) draw();
+  else source.addEventListener('load',draw,{once:true});
 }
 
 function drawPixelFish(canvas, index, color, mood) {
@@ -380,7 +387,7 @@ function createPixelFish(doc, index, color, mood = 'calm') {
   if (sprite.atlas) {
     canvas.width = 58;
     canvas.height = 40;
-    drawSeaCreature(canvas,sprite.atlas);
+    drawImportedFish(canvas,sprite);
     return canvas;
   }
   canvas.width = 29;
