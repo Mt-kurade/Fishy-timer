@@ -43,7 +43,23 @@ function pondEarnedFood(activity) {
 }
 
 function newStudyPond(day) {
-  return {day,fish:[...POND_STARTERS],spent:0,fed:0,loss:[]};
+  return {day,fish:[...POND_STARTERS],spent:0,fed:0,loss:[],abandoned:false};
+}
+
+function pondFailure(activity) {
+  const reasons = [];
+  if (activity.seconds < POND_GOAL_SECONDS) reasons.push('under 3 hours studied');
+  if (activity.unfinished) reasons.push(`${activity.unfinished} unfinished task${activity.unfinished === 1 ? '' : 's'}`);
+  return reasons.join(' · ');
+}
+
+function recoverStudyPond(pond, activity) {
+  if (!pond.abandoned || pondFailure(activity)) return pond;
+  return {...pond, abandoned:false};
+}
+
+function pondLocked(pond, activity) {
+  return pond.abandoned || Boolean(activity.overdue?.length);
 }
 
 function pondSpendableSeconds(pond, activity) {
@@ -51,7 +67,7 @@ function pondSpendableSeconds(pond, activity) {
 }
 
 function buyPondFish(pond, activity, species) {
-  if (!Object.hasOwn(POND_PRICE_HOURS,species) || pond.fish.includes(species)) return pond;
+  if (pondLocked(pond,activity) || !Object.hasOwn(POND_PRICE_HOURS,species) || pond.fish.includes(species)) return pond;
   const price = POND_PRICE_HOURS[species]*3600;
   if (pondSpendableSeconds(pond,activity) < price) return pond;
   return {...pond,fish:[...pond.fish,species],spent:pond.spent+price};
@@ -62,12 +78,47 @@ function rollStudyPond(saved, today, readActivity) {
   let loss = [];
   while (pond.day < today) {
     const activity = readActivity(pond.day);
-    const survived = activity.seconds >= POND_GOAL_SECONDS;
-    loss = survived ? [] : loss.length ? loss : pond.fish;
+    const failure = pondFailure(activity);
+    loss = failure ? (loss.length ? loss : pond.abandoned ? [] : pond.fish) : [];
     const next = newStudyPond(pondNextDay(pond.day));
-    pond = survived ? {...next,fish:pond.fish} : {...next,loss};
+    pond = failure ? {...next,loss,abandoned:true,failure,failedDay:pond.day} : {...next,fish:pond.fish};
   }
   return pond;
+}
+
+function pondTaskUnfinished(task, day) {
+  if (task.date !== day) return false;
+  if (task.status !== 'completed') return true;
+  const finished = new Date(task.actual_finish || task.timer?.finished_at || '');
+  // Older completed records may not have a completion timestamp.
+  return Number.isFinite(finished.getTime()) && pondLocalDay(finished) > day;
+}
+
+function pondTaskMissed(task, day, now = new Date()) {
+  if (!pondTaskUnfinished(task,day)) return false;
+  if (['skipped','partially-completed'].includes(task.status)) return true;
+  if (!task.planned_end) return false;
+  const [year,month,date] = day.split('-').map(Number);
+  const [hour,minute] = task.planned_end.split(':').map(Number);
+  const overnight = task.planned_start && task.planned_end <= task.planned_start;
+  return now > new Date(year,month-1,date+(overnight?1:0),hour,minute,59,999);
+}
+
+function pondReminder(pond, activity, now, sent) {
+  const day = pondLocalDay(now);
+  if (pond.failedDay && !sent.has(`failure:${pond.failedDay}`)) {
+    return {keys:[`failure:${pond.failedDay}`],title:'Pond abandoned',body:`${pond.failure}. Your collection was lost. Complete 3 hours and every task today to rebuild.`};
+  }
+  const missed = (activity.overdue || []).map(id=>`missed:${day}:${id}`).filter(key=>!sent.has(key));
+  if (missed.length) {
+    return {keys:missed,title:'Task deadline missed',body:`${missed.length} missed task${missed.length===1?'':'s'}. The pond is deteriorating. Finish all tasks before midnight to save your collection.`};
+  }
+  const stage = [23,21,18].find(hour=>now.getHours()>=hour);
+  const failure = pondFailure(activity);
+  if (!stage || !failure) return null;
+  const keys = [18,21,23].filter(hour=>hour<=stage).map(hour=>`warning:${day}:${hour}`);
+  if (sent.has(keys.at(-1))) return null;
+  return {keys,title:stage===23?'Final pond warning':'Pond at risk',body:`${failure}. Complete your daily study and tasks by midnight or lose the collection.`};
 }
 
 function pondTaskOutcome(task, day) {
@@ -114,6 +165,10 @@ const StudyPond = (() => {
   let readActivity;
   let sceneryFrame;
   let seenOverdue = new Set();
+  let sendingAlert = false;
+  let nextAlertAttempt = 0;
+  let alertRegistration;
+  const sentAlerts = new Set();
   const nextColor = createFishColorCycle();
   const pokeTimers = new WeakMap();
 
@@ -151,7 +206,7 @@ const StudyPond = (() => {
     return fish;
   }
 
-  function showDailyLoss(today, loss) {
+  function showDailyLoss(today, pond) {
     if (openDay === today) return;
     openDay = today;
     seenOverdue = new Set();
@@ -160,51 +215,98 @@ const StudyPond = (() => {
       seen = localStorage.getItem('fishyy_pond_dive_day') === today;
       localStorage.setItem('fishyy_pond_dive_day', today);
     } catch {}
-    if (!loss.length || seen) return;
-    say('A day ended below 3 hours. The old school floated up, and two starter fish joined.');
+    if (!pond.loss.length || seen) return;
+    say(`Collection lost at midnight. ${pond.failure || 'Daily goal missed'}.`);
     const water = scene.querySelector('.pond-water');
-    const floating = loss.map((species,i) => makeFish(species,i,true));
+    const floating = pond.loss.map((species,i) => makeFish(species,i,true));
     water.append(...floating);
     setTimeout(() => floating.forEach(fish => fish.remove()), 7500);
   }
 
+  async function notify(pond, activity, now) {
+    const button = panel.querySelector('[data-pond-alerts]');
+    if (!button) return;
+    const supported = typeof Notification !== 'undefined';
+    const permission = supported ? Notification.permission : 'unsupported';
+    button.textContent = {granted:'Alerts on',default:'Enable alerts',denied:'Alerts blocked',unsupported:'Alerts unavailable'}[permission];
+    button.disabled = permission !== 'default';
+    if (permission !== 'granted' || sendingAlert || Date.now()<nextAlertAttempt) return;
+    const storageKey = 'fishyy_pond_alerts_v1';
+    try {
+      for (const key of JSON.parse(localStorage.getItem(storageKey)||'[]')) sentAlerts.add(key);
+    } catch {}
+    const reminder = pondReminder(pond,activity,now,sentAlerts);
+    if (!reminder) return;
+    sendingAlert = true;
+    try {
+      if (navigator.serviceWorker && !alertRegistration) {
+        alertRegistration = await navigator.serviceWorker.register('pond-notifications-sw.js').catch(()=>null);
+      }
+      const options = {body:reminder.body,tag:`fishy-${reminder.keys.at(-1)}`};
+      if (alertRegistration?.active) await alertRegistration.showNotification(reminder.title,options);
+      else {
+        const alert = new Notification(reminder.title,options);
+        alert.onclick = () => { window.focus(); location.hash='today'; alert.close(); };
+      }
+      reminder.keys.forEach(key=>sentAlerts.add(key));
+      // Only recent days are needed for deduplication.
+      const cutoff = pondLocalDay(new Date(now.getFullYear(),now.getMonth(),now.getDate()-7));
+      for (const key of sentAlerts) if (key.split(':')[1]<cutoff && key!==`failure:${pond.failedDay}`) sentAlerts.delete(key);
+      try { localStorage.setItem(storageKey,JSON.stringify([...sentAlerts])); } catch {}
+    } catch {
+      nextAlertAttempt = Date.now()+30000;
+    } finally { sendingAlert = false; }
+  }
+
   function refresh() {
     if (!panel || !readActivity) return;
-    const today = pondLocalDay();
+    const now = new Date();
+    const today = pondLocalDay(now);
     const previous = load();
-    const pond = rollStudyPond(previous, today, readActivity);
+    const activity = readActivity(today);
+    const rolled = rollStudyPond(previous, today, readActivity);
+    const pond = recoverStudyPond(rolled,activity);
     if (pond !== previous) {
       save(pond);
       scene.dataset.mood = 'calm';
     }
-    showDailyLoss(today, pond.loss);
-    const activity = readActivity(today);
+    showDailyLoss(today, pond);
+    if (rolled.abandoned && !pond.abandoned) say('Pond restored. Your two starter fish have returned.');
+    const locked = pondLocked(pond,activity);
+    const failure = pondFailure(activity);
+    const condition = pond.abandoned ? 'abandoned' : locked || (failure && now.getHours()>=21) ? 'neglected' : failure && now.getHours()>=18 ? 'warning' : 'healthy';
+    scene.dataset.condition = condition;
+    document.body.dataset.pondCondition = condition;
+    const liveFish = pond.abandoned ? [] : pond.fish;
     const available = Math.max(0,pondEarnedFood(activity)-pond.fed);
     const minutes = Math.floor(activity.seconds / 60);
     panel.querySelector('[data-pond-time]').textContent = `${Math.floor(minutes / 60)}h ${minutes % 60}m studied today`;
-    panel.querySelector('[data-pond-school]').textContent = `${pond.fish.length} fish · ${available} food`;
-    panel.querySelector('[data-pond-feed]').disabled = !available || !pond.fish.length;
-    panel.querySelector('[data-pond-goal]').textContent =
-      activity.seconds >= POND_GOAL_SECONDS ? 'You’ve studied enough to keep your fish overnight.' :
-      'Your fish need 3 hours of study in total by midnight.';
-    const signature=pond.fish.join('|');
+    panel.querySelector('[data-pond-school]').textContent = `${liveFish.length} creatures · ${available} food`;
+    panel.querySelector('[data-pond-feed]').disabled = locked || !available || !liveFish.length;
+    panel.querySelector('[data-pond-goal]').textContent = pond.abandoned ?
+      `Pond abandoned — ${pond.failure}. Restore it with 3h and every task today.` : locked ?
+      'Missed task. Shop and feeding suspended. Finish all tasks by midnight.' : failure ?
+      'Midnight survival requires 3h total and every task complete. Failure costs the whole collection.' :
+      'Daily survival requirements met.';
+    const signature=liveFish.join('|');
     if (schoolSignature!==signature) {
-      scene.querySelector('.pond-school').replaceChildren(...pond.fish.map((species,i)=>makeFish(species,i)));
+      scene.querySelector('.pond-school').replaceChildren(...liveFish.map((species,i)=>makeFish(species,i)));
       schoolSignature=signature;
     }
     const balance = pondSpendableSeconds(pond,activity);
-    shop.querySelector('[data-pond-balance]').textContent = `${Math.floor(balance/3600)}h ${Math.floor(balance/60)%60}m to spend`;
+    shop.querySelector('[data-pond-balance]').textContent = locked?'Locked':`${Math.floor(balance/3600)}h ${Math.floor(balance/60)%60}m to spend`;
     for (const {button,species,hours} of shopEntries) {
-      const owned = pond.fish.includes(species);
-      button.textContent = owned ? 'Owned' : hours ? `Buy · ${hours}h` : 'Starter fish';
+      const owned = liveFish.includes(species);
+      button.textContent = owned ? 'Owned' : locked ? (hours?`${hours}h · Locked`:'Locked') : hours ? `Buy · ${hours}h` : 'Starter fish';
       button.setAttribute('aria-label',owned ? `${species}, owned` : `Buy ${species} for ${hours} study hours`);
-      button.disabled = owned || !hours || balance < hours*3600;
+      button.disabled = locked || owned || !hours || balance < hours*3600;
     }
     const newlyOverdue = activity.overdue.some(id => !seenOverdue.has(id));
     activity.overdue.forEach(id => seenOverdue.add(id));
-    if (newlyOverdue && pond.fish.length && scene.dataset.mood !== 'happy') {
-      react('sad', 'A task ran past its end time. The fish are rooting for your next one.');
+    if (newlyOverdue && liveFish.length) {
+      react('sad', 'A task deadline was missed. The pond is deteriorating.');
     }
+    notify(pond,activity,now);
   }
 
   function react(mood, message) {
@@ -237,7 +339,8 @@ const StudyPond = (() => {
   function feed() {
     refresh();
     const pond = load();
-    if (!pond.fish.length || pond.fed >= pondEarnedFood(readActivity(pond.day))) return;
+    const activity = readActivity(pond.day);
+    if (pondLocked(pond,activity) || !pond.fish.length || pond.fed >= pondEarnedFood(activity)) return;
     save({...pond, fed:pond.fed + 1});
     playPondFeeding(scene);
     refresh();
@@ -296,14 +399,18 @@ const StudyPond = (() => {
         sceneryFrame = requestAnimationFrame(resizeScenery);
       });
       panel.querySelector('[data-pond-feed]').addEventListener('click', feed);
+      panel.querySelector('[data-pond-alerts]')?.addEventListener('click', async () => {
+        try { await Notification.requestPermission(); } catch {}
+        refresh();
+      });
       renderShopCatalogue();
       document.addEventListener('click',pokeFish);
       window.addEventListener('storage', event => {
         if (event.key === POND_STORAGE_KEY) refresh();
       });
-      setInterval(() => {
-        if (!document.hidden) refresh();
-      }, 5000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+      window.addEventListener('focus',refresh);
+      setInterval(refresh, 5000);
     }
     dock.hidden = !controlsVisible;
     document.body.classList.toggle('pond-controls-visible', controlsVisible);

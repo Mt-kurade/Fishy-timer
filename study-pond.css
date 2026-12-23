@@ -30,7 +30,7 @@
 #study-pond .pond-controls { padding: .3rem 0; gap: .34rem; }
 #study-pond :is(.pond-heading span,.pond-copy,output) { color: inherit; }
 #study-pond [data-pond-note]:empty { display: none; }
-.pond-controls-visible .plan-shell { padding-bottom: 11rem; }
+.pond-controls-visible .plan-shell { padding-bottom: 14rem; }
 
 #pond-background {
   position: fixed;
@@ -45,6 +45,37 @@
 #pond-background .pond-school .pond-fish { pointer-events: auto; cursor: pointer; }
 .pond-descending #pond-background .pond-school .pond-fish { pointer-events: none; }
 #pond-background .pond-water::after { opacity: .62; }
+
+#pond-background .pond-under-art { transition: filter 1.2s ease; }
+#pond-background[data-condition="warning"] .pond-under-art { filter: saturate(.65) brightness(.85); }
+#pond-background[data-condition="neglected"] .pond-under-art { filter: saturate(.25) brightness(.55) sepia(.18); }
+#pond-background[data-condition="abandoned"] .pond-under-art { filter: grayscale(.9) brightness(.30) sepia(.25); }
+#pond-background[data-condition="abandoned"] .pond-water::after { animation: none; opacity: .12; }
+#pond-background[data-condition="neglected"] .pond-school .pond-fish { filter:saturate(.4) brightness(.8); animation-duration:calc(var(--swim-time) * 2); }
+#pond-background[data-condition="neglected"] .pond-school .fish-sprite-calm,
+#pond-background[data-condition="neglected"] .pond-school .fish-sprite-happy { display: none; }
+#pond-background[data-condition="neglected"] .pond-school .fish-sprite-sad { display: block; }
+
+body:is([data-pond-condition="neglected"],[data-pond-condition="abandoned"]) {
+  --bg:#1d292d; --modal:#27363a; --field:#233236;
+  --s1:rgba(36,49,52,.86); --s2:#304044;
+  --b1:#536260; --b2:#7a8a84;
+  --text:#edf0e8; --dim:#c3cec8; --dim2:#b0bfba;
+  --acc:#bacdbb; --acc2:#51695e; --red:#ffb4a5;
+  color-scheme:dark;
+}
+body[data-pond-condition="abandoned"] {
+  --bg:#111a1d; --modal:#1b2526; --field:#202c2d;
+  --s1:rgba(26,36,36,.91); --s2:#2c3736;
+  --acc:#c9caba; --acc2:#414a43; --b1:#424e4b;
+}
+body:is([data-pond-condition="neglected"],[data-pond-condition="abandoned"]) .metric { background:var(--s1); }
+body:is([data-pond-condition="neglected"],[data-pond-condition="abandoned"]) .state.completed { color:#b2e0bb; }
+body:is([data-pond-condition="neglected"],[data-pond-condition="abandoned"]) .state.partially-completed { color:#f0d19c; }
+body:is([data-pond-condition="neglected"],[data-pond-condition="abandoned"]) :is(.btn.main,.pbtn.primary,.pond-feed):hover:not(:disabled) { color:#172320; }
+body[data-pond-condition="abandoned"] #pond-title { color:#ffb4a5; }
+#study-pond [data-pond-goal] { line-height:1.35; }
+body:is([data-pond-condition="warning"],[data-pond-condition="neglected"],[data-pond-condition="abandoned"]) #study-pond [data-pond-goal] { color:#ffdeaa; font-weight:bold; }
 
 .timer-content {
   width: min(100%, 38rem);
@@ -288,7 +319,7 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
   .app .main { padding: .8rem; }
 }
 @media (max-width: 1100px), (max-height: 680px) {
-  .pond-controls-visible .app .main { padding-bottom: 11rem; }
+  .pond-controls-visible .app .main { padding-bottom: 14rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pond-fish,.pond-fish.pond-bottom,.pond-fish:not(.pond-lost)::after,.pond-fish.pond-poked::before,

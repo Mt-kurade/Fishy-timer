@@ -89,6 +89,50 @@ test('a below-target study total has no effect on the school until the date chan
   assert.equal(sameDay,saved);
 });
 
+test('an unfinished task at midnight destroys the collection even if study hours were met', () => {
+  const saved=buyPondFish(newStudyPond('2026-11-28'),{seconds:18000},'Cherry shrimp');
+  const abandoned=rollStudyPond(saved,'2026-11-29',()=>({seconds:18000,unfinished:1}));
+  assert.equal(abandoned.abandoned,true);
+  assert.equal(abandoned.loss.join(','),saved.fish.join(','));
+  assert.equal(abandoned.fish.join(','),'Koi,Rainbow trout');
+  assert.equal(abandoned.failure,'1 unfinished task');
+  assert.equal(buyPondFish(abandoned,{seconds:18000},'Cherry shrimp'),abandoned);
+  assert.equal(context.recoverStudyPond(abandoned,{seconds:10799,unfinished:0}),abandoned);
+  assert.equal(context.recoverStudyPond(abandoned,{seconds:10800,unfinished:1}),abandoned);
+  const restored=context.recoverStudyPond(abandoned,{seconds:10800,unfinished:0});
+  assert.equal(restored.abandoned,false);
+  assert.equal(restored.fish.length,2);
+});
+
+test('missed deadlines lock the shop but preserve the collection during the day', () => {
+  const day='2026-11-28';
+  const task={date:day,status:'in-progress',planned_start:'13:00',planned_end:'14:00'};
+  assert.equal(context.pondTaskMissed(task,day,new Date(2026,10,28,13,59)),false);
+  assert.equal(context.pondTaskMissed(task,day,new Date(2026,10,28,14,1)),true);
+  assert.equal(context.pondTaskMissed({...task,status:'skipped'},day,new Date(2026,10,28,13)),true);
+  assert.equal(context.pondTaskUnfinished({...task,status:'completed',actual_finish:new Date(2026,10,29,0,1).toISOString()},day),true);
+  assert.equal(context.pondTaskUnfinished({...task,status:'completed',actual_finish:new Date(2026,10,28,23,59).toISOString()},day),false);
+  const pond=newStudyPond(day);
+  assert.equal(buyPondFish(pond,{seconds:18000,overdue:['task']},'Cherry shrimp'),pond);
+  assert.equal(pond.fish.length,2);
+});
+
+test('alerts escalate in the evening and catch up without repeating older reminders', () => {
+  const day='2026-11-28', pond=newStudyPond(day);
+  const activity={seconds:7200,unfinished:1,overdue:['task']};
+  const sent=new Set();
+  const missed=context.pondReminder(pond,activity,new Date(2026,10,28,15),sent);
+  assert.equal(missed.title,'Task deadline missed');
+  missed.keys.forEach(key=>sent.add(key));
+  assert.equal(context.pondReminder(pond,activity,new Date(2026,10,28,15),sent),null);
+  const warning=context.pondReminder(pond,activity,new Date(2026,10,28,23),sent);
+  assert.equal(warning.title,'Final pond warning');
+  warning.keys.forEach(key=>sent.add(key));
+  assert.equal(context.pondReminder(pond,activity,new Date(2026,10,28,23,30),sent),null);
+  const failed=rollStudyPond(pond,'2026-11-29',()=>activity);
+  assert.equal(context.pondReminder(failed,activity,new Date(2026,10,29,0),sent).title,'Pond abandoned');
+});
+
 test('pixel fish use aligned pixels, distinct silhouettes, and distinct expressions', () => {
   const sprites = vm.createContext({});
   vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+'\nthis.species = fishSpriteShapes;',sprites);

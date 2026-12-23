@@ -461,7 +461,7 @@
     .metric-grid{grid-template-columns:repeat(2,1fr)}.finish-estimate{align-items:flex-start;flex-direction:column}.finish-estimate span{text-align:left}.current-grid{grid-template-columns:1fr}.task-timer{text-align:left}.plan-task{grid-template-columns:66px 4px 1fr}.plan-task>.plan-actions{grid-column:3}.up-next{grid-template-columns:70px 1fr}.analytics-grid,.settings-grid,.review-lists{grid-template-columns:1fr}.mapping-grid,.mapping-row{grid-template-columns:1fr}.review-grid{grid-template-columns:1fr}
   }
 </style>
-<link rel="stylesheet" href="study-pond.css?v=12"/>
+<link rel="stylesheet" href="study-pond.css?v=13"/>
 </head>
 <body>
 <div id="pond-opening" class="pond-opening" hidden>
@@ -560,6 +560,7 @@
     <div class="pond-heading"><h2 id="pond-title">Study pond</h2><span data-pond-time></span></div>
     <div class="pond-heading"><span data-pond-school></span><button class="pond-feed" data-pond-feed type="button" disabled>Feed fish</button></div>
     <p class="pond-copy" data-pond-goal></p>
+    <div class="pond-heading"><button class="pond-feed" data-pond-alerts type="button" title="System alerts while Fishy Timer is open">Enable alerts</button></div>
     <output data-pond-note></output>
   </div>
 </section>
@@ -815,7 +816,7 @@
 
 <script src="fish-colors.js?v=10"></script>
 <!-- Version the pond script when its required HTML changes. -->
-<script src="study-pond.js?v=12"></script>
+<script src="study-pond.js?v=13"></script>
 <script>
 // ── Daily colour system ─────────────────────────────────────────────────────
 // The local calendar date chooses a complete, hand-tuned palette. Consecutive
@@ -2974,7 +2975,7 @@ const PlanApp = (() => {
       const {onTime} = pondTaskOutcome(task, pondLocalDay());
       StudyPond.react('happy', onTime ? 'On time! Your pond earned fish food.' : 'Task complete! You earned fish food.');
     } else {
-      StudyPond.react('sad', 'The fish look a little sad. There’s another chance with the next task.');
+      StudyPond.react('sad', 'Unfinished work puts the collection at risk. Complete it before midnight.');
     }
   }
 
@@ -3005,7 +3006,8 @@ const PlanApp = (() => {
     }, {
       seconds:Math.floor(legacy + plan),
       completed:0,
-      overdue:tasks.filter(task => statusOf(task)==='overdue').map(task => task.id)
+      unfinished:tasks.filter(task => pondTaskUnfinished(task,day)).length,
+      overdue:tasks.filter(task => pondTaskMissed(task,day)).map(task => task.id)
     });
   }
 
