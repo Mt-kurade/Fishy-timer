@@ -17,40 +17,12 @@
   :root{--bowl-bg:#e3f7f5;--bowl-surface:#f7fefd;--bowl-text:#283247;--bowl-dim:#4f596c;--bowl-muted:#5b6174;--bowl-accent:#146c65;--bowl-accent2:#7ccfc4;--bowl-danger:#a3314b;--bowl-line:color-mix(in srgb,var(--bowl-accent) 35%,transparent);color-scheme:light;}
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
-  /* Fully transparent page — only the clipped bowl ellipse is visible.
-     Works in both Document PiP (Chrome) and window.open (all browsers). */
   html, body {
-    width: 100%; height: 100%;
-    overflow: hidden;
-    background: transparent;
+    width:100%; height:100%;
+    overflow:hidden;
+    background:var(--bowl-bg);
   }
-
-  /* ── Fishbowl ellipse clip ──────────────────────────────────────────────────
-     Window: 440 × 440 px square.
-     The clip + the SVG body ellipse below use the SAME geometry:
-       cx = 220 = 50% of 440
-       cy = 238 = 54.1% of 440   (nudged down so rim opening is at top)
-       rx = 211 = 48.0% of 440
-       ry = 194 = 44.1% of 440                                                */
-  #bowl-root {
-    position: fixed; inset: 0;
-    clip-path: ellipse(48% 44.1% at 50% 54.1%);
-  }
-
-  /* Tinted radial fill — only visible inside the clipped shape */
-  #bowl-bg {
-    position: absolute; inset: 0;
-    background: radial-gradient(ellipse 88% 84% at 50% 56%,
-      var(--bowl-surface) 52%, var(--bowl-bg) 100%);
-  }
-
-  #bowl-fish { inset:12% 13% 11%; }
-
-  /* Glass SVG on top — rim, edge ring, sheen */
-  #bowl-glass {
-    position: absolute; inset: 0;
-    pointer-events: none; z-index: 4;
-  }
+  #bowl-root { position:fixed; inset:0; }
 
   /* Timer content */
   #content {
@@ -136,81 +108,12 @@
   .lm input::placeholder { color: var(--bowl-dim); }
   .lm-acts { display: flex; gap: 5px; justify-content: flex-end; }
 </style>
-<link rel="stylesheet" href="study-pond.css?v=14">
+<link rel="stylesheet" href="study-pond.css?v=15">
 </head>
 <body>
 <div id="bowl-root">
 
-  <!-- 1. Background fill -->
-  <div id="bowl-bg"></div>
-
-  <!-- 2. Fish -->
   <div id="bowl-fish"></div>
-
-  <!--
-    3. Glass SVG overlay  (viewBox 440 × 440)
-       Bowl body ellipse  : cx=220  cy=238  rx=211  ry=194   ← same as clip-path
-       Open rim           : cx=220  cy=70   rx=152  ry=21
-  -->
-  <svg id="bowl-glass" viewBox="0 0 440 440"
-       xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
-    <defs>
-      <radialGradient id="shL" cx="25%" cy="27%" r="33%">
-        <stop offset="0%"   stop-color="rgba(255,255,255,0.068)"/>
-        <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
-      </radialGradient>
-      <radialGradient id="shR" cx="76%" cy="74%" r="21%">
-        <stop offset="0%"   stop-color="rgba(255,255,255,0.030)"/>
-        <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
-      </radialGradient>
-      <linearGradient id="rimG" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%"   stop-color="rgba(255,255,255,0.02)"/>
-        <stop offset="26%"  stop-color="rgba(255,255,255,0.21)"/>
-        <stop offset="51%"  stop-color="rgba(255,255,255,0.31)"/>
-        <stop offset="76%"  stop-color="rgba(255,255,255,0.19)"/>
-        <stop offset="100%" stop-color="rgba(255,255,255,0.02)"/>
-      </linearGradient>
-      <clipPath id="bClip">
-        <ellipse cx="220" cy="238" rx="211" ry="194"/>
-      </clipPath>
-    </defs>
-
-    <!-- Outer edge ring — coincides with clip-path so border = bowl boundary -->
-    <ellipse cx="220" cy="238" rx="211" ry="194"
-             fill="none" stroke="var(--bowl-line)" stroke-width="2"/>
-
-    <!-- Sheen overlays (clipped) -->
-    <ellipse cx="220" cy="238" rx="211" ry="194" fill="url(#shL)" clip-path="url(#bClip)"/>
-    <ellipse cx="220" cy="238" rx="211" ry="194" fill="url(#shR)" clip-path="url(#bClip)"/>
-
-    <!-- Upper-left highlight streak -->
-    <ellipse cx="120" cy="138" rx="23" ry="68"
-             fill="rgba(255,255,255,0.025)" transform="rotate(-22 120 138)"/>
-
-    <!-- Open rim at top of bowl -->
-    <ellipse cx="220" cy="70" rx="152" ry="21"
-             fill="none" stroke="var(--bowl-line)" stroke-width="2"/>
-    <ellipse cx="220" cy="70" rx="152" ry="21" fill="url(#rimG)" opacity="0.82"/>
-    <!-- Inner rim shadow (glass wall depth) -->
-    <ellipse cx="220" cy="75" rx="134" ry="13"
-             fill="var(--bowl-line)" stroke="rgba(255,255,255,0.05)" stroke-width="0.7"/>
-
-    <!-- Rim-to-body glass wall curves (left & right) -->
-    <path d="M 68,70 Q 64,77 68,90"   stroke="rgba(255,255,255,0.17)" stroke-width="1.6" fill="none"/>
-    <path d="M 372,70 Q 376,77 372,90" stroke="rgba(255,255,255,0.17)" stroke-width="1.6" fill="none"/>
-
-    <!-- Water-line hint near the base -->
-    <text x="22" y="372" font-family="'Courier New',monospace"
-          font-size="8" fill="rgba(82,82,82,0.26)" letter-spacing="4.2">
-      ~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~
-    </text>
-
-    <!-- Base foot -->
-    <ellipse cx="220" cy="430" rx="86" ry="8"
-             fill="rgba(255,255,255,0.014)" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>
-  </svg>
-
-  <!-- 5. Timer display -->
   <div id="content">
     <div class="clock paused" id="clock">
       <span id="sm">00</span><span class="sep">:</span><span id="ss">00</span>
@@ -224,10 +127,10 @@
     </div>
   </div>
 
-  <!-- 6. Close -->
+  <!-- Close -->
   <button id="close-btn" onclick="window.close()">✕</button>
 
-  <!-- 7. Lap modal -->
+  <!-- Lap modal -->
   <div id="lap-ovl">
     <div class="lm">
       <h3>// name this block</h3>
@@ -243,7 +146,7 @@
 </div><!-- #bowl-root -->
 
 <script src="fish-colors.js?v=11"></script>
-<script src="pond-scenery.js?v=10"></script>
+<script src="pond-scenery.js?v=11"></script>
 <script>
 /*
  * SYNC STRATEGY — single source of truth lives in the MAIN PAGE.

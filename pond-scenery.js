@@ -72,6 +72,37 @@ function drawPondArtwork(canvas, underwater) {
     }
   }
 
+  if (underwater === 'ocean') {
+    wash([191,236,236],[103,172,180]);
+    for (let y=0; y<H-9; y++) {
+      rect('#f0fff62e',W*.23+y*.34,y,15-y*.13,1);
+      rect('#edfff321',W*.57+y*.28,y,10-y*.10,1);
+    }
+    for (const x of [3,12,26,147,163,172]) {
+      reed(x,H-8,13+random(23),random(11)-5,'#5c9f9c','#6baca5','#89beb0');
+    }
+    for (let x=0; x<W; x+=2) {
+      const ridge = H-12 + Math.round(2*Math.sin(x/15));
+      rect('#b6ccaa',x,ridge,2,H-ridge);
+      rect('#e6dab3',x,ridge+3,2,H-ridge-3);
+    }
+    for (const [x,y,w,h] of [[-6,54,28,13],[18,58,16,8],[137,55,23,11],[155,53,25,15]]) {
+      stone(x,y,w,h,['#96b3ad','#779e9a','#5f8889']);
+    }
+    for (let i=0; i<90; i++) {
+      fine(i%3 ? '#bcad875d' : '#fff4cead',random(W),62+random(6),1+random(4));
+    }
+    for (const [x,height,color] of [[11,14,'#ce9699'],[28,9,'#d3a1ab'],[152,13,'#c69eb0'],[168,16,'#cc9b9b']]) {
+      rect(color,x,61-height,1.5,height);
+      for (const side of [-1,1]) {
+        const offset = side < 0 ? -4 : 4;
+        rect(color,x+Math.min(0,offset),61-height*.45,5,1.5);
+        rect(color,x+offset,61-height*.8,1.5,height*.4);
+      }
+    }
+    return;
+  }
+
   if (underwater) {
     wash([118,224,217],[42,107,130]);
     for (let y=0; y<H; y+=1.5) {
@@ -164,27 +195,37 @@ function pondHabitat(species) {
   return species.bed === undefined ? 'open' : 'bed';
 }
 
-function givePondFishLife(fish, species, index) {
+const pondSpriteWidths = {
+  'Koi':66, 'Rainbow trout':62, 'Bluegill':40, 'Fantail goldfish':54,
+  'Bronze corydoras':37, 'Kuhli loach':48, 'Discus':52, 'Freshwater angelfish':58,
+  'Zebra danio':30, 'Cherry shrimp':30, 'Hillstream loach':45, 'Bristlenose pleco':55,
+  'Octopus':87, 'Lobster':74, 'Hermit crab':50, 'Clam':43, 'Barnacles':27,
+  'Nudibranch':39, 'Cuttlefish':70, 'Betta':49, 'Neon tetra':28,
+  'Pea puffer':37, 'Seahorse':39, 'Longnose gar':81
+};
+
+function givePondFishLife(fish, species, index, schoolmate = 0) {
   const habitat = pondHabitat(species);
   const stagger = (index * 0.618034) % 1;
-  const lane = (Math.floor(index / 2) * 0.382) % 1;
-  const phase = (index * 0.414214) % 1;
-  const [depth,depthSpread,glide,sway,period] = {
-    surface:[13,7,19,3,27], diver:[50,0,18,35,33],
-    shell:[87,3,.9,.4,38], bed:[83,6,5,1.5,32], open:[33,32,24,6,22]
+  const [depth,spread,sway,period] = {
+    surface:[15,10,2,25], diver:[48,0,28,35],
+    shell:[87,6,.4,35], bed:[83,8,1,53], open:[26,43,4,22]
   }[habitat];
+  const duration = period + index % 7;
+  const phase = ((index * .414214 + .14) % 1 + schoolmate * .048) % 1;
   const body = fish.ownerDocument.createElement('span');
   body.className = 'pond-fish-body';
   body.append(...fish.children);
   fish.append(body);
   fish.classList.add('pond-life-fish');
   fish.dataset.habitat = habitat;
-  fish.style.setProperty('--home-x', `${glide + 8 + stagger * (84 - 2 * glide)}%`);
-  fish.style.setProperty('--home-y', `${depth + lane * depthSpread + (index % 2) * Math.min(2,depthSpread)}%`);
-  fish.style.setProperty('--glide', `${glide}cqw`);
+  fish.dataset.direction = index % 2 && habitat !== 'shell' ? 'left' : 'right';
+  fish.style.setProperty('--fish-size', String((pondSpriteWidths[species.name] ?? 52) - schoolmate * 3));
+  fish.style.setProperty('--home-x', `${12 + ((stagger + schoolmate * .048) % 1) * 76}%`);
+  fish.style.setProperty('--home-y', `${depth + stagger * spread + schoolmate * 1.4}%`);
   fish.style.setProperty('--sway', `${sway}cqh`);
-  fish.style.setProperty('--swim-time', `${period + index % 7}s`);
-  fish.style.setProperty('--swim-delay', `${-phase * (period + index % 7)}s`);
+  fish.style.setProperty('--swim-time', `${duration}s`);
+  fish.style.setProperty('--swim-delay', `${-phase * duration}s`);
 }
 
 function watchPondLife(water) {
@@ -201,7 +242,7 @@ function watchPondLife(water) {
     if (!bounds.width || !bounds.height) return;
     const mouths = fish.map(node => {
       const box = node.getBoundingClientRect();
-      const facing = parseFloat(win.getComputedStyle(node.firstElementChild).scale) < 0 ? -1 : 1;
+      const facing = node.dataset.direction === 'left' ? -1 : 1;
       return {node,facing,x:box.left-bounds.left+box.width*(.5+.31*facing),y:box.top-bounds.top+box.height*.46};
     }).filter(({x,y})=>x>0 && x<bounds.width && y>0 && y<bounds.height);
     if (!mouths.length) return;
@@ -232,18 +273,27 @@ function watchPondLife(water) {
 function mountPondShowcase(water) {
   water.classList.add('pond-habitat','pond-showcase');
   water.setAttribute('aria-hidden','true');
-  const school = water.ownerDocument.createElement('div');
+  const doc = water.ownerDocument;
+  const scenery = doc.createElement('canvas');
+  scenery.className = 'pond-under-art';
+  scenery.width = 704;
+  scenery.height = 340;
+  drawPondArtwork(scenery,'ocean');
+  const school = doc.createElement('div');
   school.className = 'pond-school';
   const color = createFishColorCycle();
+  const schoolSizes = {'Neon tetra':3,'Zebra danio':3,'Cherry shrimp':3,'Bluegill':2};
   fishSpriteShapes.forEach((species,index) => {
-    const fish = water.ownerDocument.createElement('span');
-    fish.className = 'pond-fish';
-    fish.dataset.species = species.name;
-    appendPixelFish(fish,index,color(),false,species.name);
-    givePondFishLife(fish,species,index);
-    school.append(fish);
+    for (let member = 0; member < (schoolSizes[species.name] ?? 1); member++) {
+      const fish = doc.createElement('span');
+      fish.className = 'pond-fish';
+      fish.dataset.species = species.name;
+      appendPixelFish(fish,index,color(),false,species.name);
+      givePondFishLife(fish,species,index,member);
+      school.append(fish);
+    }
   });
-  water.replaceChildren(school);
+  water.replaceChildren(scenery,school);
   const stopWatching = watchPondLife(water);
   water.ownerDocument.defaultView.addEventListener('pagehide',stopWatching,{once:true});
 }

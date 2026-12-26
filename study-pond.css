@@ -324,30 +324,43 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 
 .pond-habitat { container-type:size; }
 .pond-showcase { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
-.pond-showcase .pond-fish { width:clamp(25px,7.5cqw,42px); height:auto; aspect-ratio:58 / 40; opacity:.8; }
+#pond-background .pond-life-fish,.pond-showcase .pond-life-fish {
+  width:clamp(14px,calc(var(--fish-size) * .16cqw),calc(var(--fish-size) * 1px));
+  height:auto;
+  aspect-ratio:58 / 40;
+}
+.pond-showcase .pond-under-art { object-fit:fill; }
+:is(#pip-body,#bowl-root) .clock { text-shadow:0 1px #e5faff,0 0 12px #ddf9f4; }
+:is(#pip-body,#bowl-root) .bb:not(.bp) { background:#eafafaad; }
 .pond-fish.pond-life-fish {
-  left:var(--home-x); top:var(--home-y); bottom:auto;
-  transform:translate(-50%,-50%);
-  animation:pond-cruise var(--swim-time) var(--swim-delay) linear infinite;
+  left:0; top:var(--home-y); bottom:auto;
+  animation:pond-pass var(--swim-time) var(--swim-delay) linear infinite;
 }
 .pond-fish-body { display:block; position:relative; width:100%; height:100%; }
-.pond-life-fish .pond-fish-body { animation:pond-turn var(--swim-time) var(--swim-delay) linear infinite; }
-.pond-life-fish:is([data-habitat="shell"],[data-habitat="diver"]) .pond-fish-body { animation:none; }
+.pond-life-fish[data-direction="left"] { animation-direction:reverse; }
+.pond-life-fish[data-direction="left"] .pond-fish-body { scale:-1 1; }
+.pond-life-fish[data-habitat="shell"] {
+  left:var(--home-x);
+  animation:pond-shell-drift var(--swim-time) var(--swim-delay) ease-in-out infinite;
+}
 .pond-fish.pond-life-fish .fish-sprite { scale:1; }
-.pond-fish.pond-life-fish.pond-feeding,
-.pond-life-fish.pond-feeding .pond-fish-body { animation-play-state:paused; }
-.pond-life-fish.pond-feeding .pond-fish-body { scale:var(--feed-face) 1 !important; }
+.pond-fish.pond-life-fish.pond-feeding { animation-play-state:paused; }
 .pond-showcase .pond-life-fish::after { content:none; }
 
-@keyframes pond-cruise {
-  0%,100% { transform:translate(-50%,calc(-50% - var(--sway))); animation-timing-function:ease-out; }
-  25% { transform:translate(calc(-50% + var(--glide)),-50%); animation-timing-function:ease-in; }
-  50% { transform:translate(-50%,calc(-50% + var(--sway))); animation-timing-function:ease-out; }
-  75% { transform:translate(calc(-50% - var(--glide)),-50%); animation-timing-function:ease-in; }
+@keyframes pond-pass {
+  0% { transform:translate(-100px,calc(-50% - var(--sway))); }
+  12.5% { transform:translate(calc(12.5cqw - 84.5px),calc(-50% - var(--sway) * .707)); }
+  25% { transform:translate(calc(25cqw - 69px),-50%); }
+  37.5% { transform:translate(calc(37.5cqw - 53.5px),calc(-50% + var(--sway) * .707)); }
+  50% { transform:translate(calc(50cqw - 38px),calc(-50% + var(--sway))); }
+  62.5% { transform:translate(calc(62.5cqw - 22.5px),calc(-50% + var(--sway) * .707)); }
+  75% { transform:translate(calc(75cqw - 7px),-50%); }
+  87.5% { transform:translate(calc(87.5cqw + 8.5px),calc(-50% - var(--sway) * .707)); }
+  100% { transform:translate(calc(100cqw + 24px),calc(-50% - var(--sway))); }
 }
-@keyframes pond-turn {
-  0%,22%,78%,100% { scale:1 1; }
-  28%,72% { scale:-1 1; }
+@keyframes pond-shell-drift {
+  0%,100% { transform:translate(calc(-50% - 2px),-50%); }
+  50% { transform:translate(calc(-50% + 2px),calc(-50% - var(--sway))); }
 }
 .pond-bubble {
   position:absolute; z-index:2; width:5px; height:5px; border-radius:50%; pointer-events:none;
@@ -372,7 +385,7 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
   [data-mood="happy"] .fish-sprite-happy,.pond-food,.pond-water::after { animation: none; }
   .pond-fish { left: var(--float-left); }
   .pond-lost { top: 8px; transform: rotate(180deg); }
-  .pond-fish.pond-life-fish { left:var(--home-x); animation:none; }
-  .pond-life-fish .pond-fish-body,.pond-greeting .fish-sprite { animation:none; }
+  .pond-fish.pond-life-fish { left:var(--home-x); transform:translate(-50%,-50%); animation:none; }
+  .pond-greeting .fish-sprite { animation:none; }
   .pond-bubble,.pond-greeting .pond-fish-body::after { display:none; }
 }
