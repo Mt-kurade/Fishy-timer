@@ -101,3 +101,45 @@ test('does not count time elapsed while the webpage was closed', () => {
   });
   assert.equal(api.loadAutosave().t, 120);
 });
+
+test('main and pop-out controls resume the stopwatch at the paused value', () => {
+  let now = 1000;
+  let published;
+  const segments = [];
+  const state = {t:0, run:false, mode:'stopwatch', ls:0, laps:[], startedAt:null};
+  const sandbox = vm.createContext({
+    Date:{now:()=>now}, S:state, iv:null, currentLapName:'study block', currentCalColorSeed:0,
+    BOWL_STATE_KEY:'fishbowl_state', lastCmdTs:0,
+    localStorage:{setItem:(_,value)=>{published=JSON.parse(value);}},
+    document:{getElementById:()=>({})}, setInterval:()=>1, clearInterval:()=>{}, tick:()=>{},
+    saveCalSegment:segment=>segments.push(segment), wallDayKey:()=> '2026-8-24',
+    startCalLive:()=>{}, stopCalLive:()=>{}, reqWL:()=>{}, relWL:()=>{},
+    updClock:()=>{}, autosave:()=>{}, renderLaps:()=>{}, syncSessionDayFromCalendar:()=>{},
+    splitActiveRunAtMidnight:()=>{}
+  });
+  const names = ['timerValueAt','getCurrentT','getBowlState','pushBowlState','play','pause','toggleTimer','processCmd','setMode'];
+  vm.runInContext(names.map(functionSource).join('\n'),sandbox);
+
+  sandbox.toggleTimer();
+  now = 3750;
+  sandbox.processCmd(JSON.stringify({cmd:'toggle',ts:now}));
+  assert.equal(published.run,false);
+  assert.equal(published.startWall,null);
+  assert.equal(published.t,2.75);
+
+  now = 64000;
+  assert.equal(sandbox.getCurrentT(),2.75);
+  sandbox.setMode('stopwatch');
+  const resume = JSON.stringify({cmd:'toggle',ts:now});
+  sandbox.processCmd(resume);
+  sandbox.processCmd(resume);
+  assert.equal(published.run,true);
+  assert.equal(published.startWall,64000);
+  assert.equal(published.t,2.75);
+  now = 65250;
+  assert.equal(sandbox.getCurrentT(),4);
+  sandbox.toggleTimer();
+  assert.equal(published.t,4);
+  assert.deepEqual(segments.map(segment=>segment.type),['start','pause','start','pause']);
+  assert.equal(segments[0].colorSeed,segments[2].colorSeed);
+});

@@ -157,6 +157,97 @@ function drawPondScenery(panel) {
   drawPondArtwork(panel.querySelector('.pond-under-art'),true);
 }
 
+function pondHabitat(species) {
+  if (['Cherry shrimp','Nudibranch','Longnose gar'].includes(species.name)) return 'surface';
+  if (species.name === 'Octopus') return 'diver';
+  if (['Clam','Barnacles'].includes(species.name)) return 'shell';
+  return species.bed === undefined ? 'open' : 'bed';
+}
+
+function givePondFishLife(fish, species, index) {
+  const habitat = pondHabitat(species);
+  const stagger = (index * 0.618034) % 1;
+  const lane = (Math.floor(index / 2) * 0.382) % 1;
+  const phase = (index * 0.414214) % 1;
+  const [depth,depthSpread,glide,sway,period] = {
+    surface:[13,7,19,3,27], diver:[50,0,18,35,33],
+    shell:[87,3,.9,.4,38], bed:[83,6,5,1.5,32], open:[33,32,24,6,22]
+  }[habitat];
+  const body = fish.ownerDocument.createElement('span');
+  body.className = 'pond-fish-body';
+  body.append(...fish.children);
+  fish.append(body);
+  fish.classList.add('pond-life-fish');
+  fish.dataset.habitat = habitat;
+  fish.style.setProperty('--home-x', `${glide + 8 + stagger * (84 - 2 * glide)}%`);
+  fish.style.setProperty('--home-y', `${depth + lane * depthSpread + (index % 2) * Math.min(2,depthSpread)}%`);
+  fish.style.setProperty('--glide', `${glide}cqw`);
+  fish.style.setProperty('--sway', `${sway}cqh`);
+  fish.style.setProperty('--swim-time', `${period + index % 7}s`);
+  fish.style.setProperty('--swim-delay', `${-phase * (period + index % 7)}s`);
+}
+
+function watchPondLife(water) {
+  const win = water.ownerDocument.defaultView;
+  const school = water.querySelector('.pond-school');
+  const reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)');
+  let nextBubble = 0;
+  let lastGreeting = 0;
+  const timer = win.setInterval(() => {
+    if (reducedMotion.matches || water.ownerDocument.hidden || water.closest('[data-condition="abandoned"]')) return;
+    const fish = [...school.children].filter(node=>node.classList.contains('pond-life-fish'));
+    if (!fish.length) return;
+    const bounds = water.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const mouths = fish.map(node => {
+      const box = node.getBoundingClientRect();
+      const facing = parseFloat(win.getComputedStyle(node.firstElementChild).scale) < 0 ? -1 : 1;
+      return {node,facing,x:box.left-bounds.left+box.width*(.5+.31*facing),y:box.top-bounds.top+box.height*.46};
+    }).filter(({x,y})=>x>0 && x<bounds.width && y>0 && y<bounds.height);
+    if (!mouths.length) return;
+    const mouth = mouths[nextBubble++ % mouths.length];
+    const bubble = water.ownerDocument.createElement('span');
+    bubble.className = 'pond-bubble';
+    bubble.style.left = `${mouth.x}px`;
+    bubble.style.top = `${mouth.y}px`;
+    water.append(bubble);
+    win.setTimeout(()=>bubble.remove(),2200);
+
+    const moment = Date.now();
+    if (moment-lastGreeting < 4200 || water.closest('[data-condition="neglected"]')) return;
+    for (const first of mouths) {
+      const friend = mouths.find(other=>other.facing < 0 && other.x >= first.x-8 && other.x-first.x < 28 && Math.abs(other.y-first.y)<24);
+      if (first.facing < 0 || !friend) continue;
+      lastGreeting = moment;
+      for (const {node} of [first,friend]) {
+        node.classList.add('pond-greeting');
+        win.setTimeout(()=>node.classList.remove('pond-greeting'),1000);
+      }
+      break;
+    }
+  },850);
+  return () => win.clearInterval(timer);
+}
+
+function mountPondShowcase(water) {
+  water.classList.add('pond-habitat','pond-showcase');
+  water.setAttribute('aria-hidden','true');
+  const school = water.ownerDocument.createElement('div');
+  school.className = 'pond-school';
+  const color = createFishColorCycle();
+  fishSpriteShapes.forEach((species,index) => {
+    const fish = water.ownerDocument.createElement('span');
+    fish.className = 'pond-fish';
+    fish.dataset.species = species.name;
+    appendPixelFish(fish,index,color(),false,species.name);
+    givePondFishLife(fish,species,index);
+    school.append(fish);
+  });
+  water.replaceChildren(school);
+  const stopWatching = watchPondLife(water);
+  water.ownerDocument.defaultView.addEventListener('pagehide',stopWatching,{once:true});
+}
+
 function playPondFeeding(panel) {
   const water = panel.querySelector('.pond-water');
   const snack = panel.ownerDocument.createElement('span');
@@ -167,7 +258,7 @@ function playPondFeeding(panel) {
   const bounds = water.getBoundingClientRect();
   if (!bounds.width || panel.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const target = {x:bounds.left+bounds.width*.52,y:bounds.top+bounds.height*.47};
-  const school = [...water.querySelectorAll('.pond-school .pond-fish:not(.pond-bottom)')].map(fish => {
+  const school = [...water.querySelectorAll('.pond-school .pond-fish:not(.pond-bottom):not([data-habitat="surface"])')].map(fish => {
     const box = fish.getBoundingClientRect();
     return {
       fish, box,

@@ -196,6 +196,7 @@ const StudyPond = (() => {
   function makeFish(species,index,lost = false) {
     const fish = document.createElement('span');
     fish.className = lost ? 'pond-fish pond-lost' : 'pond-fish';
+    fish.dataset.species = species;
     const color = nextColor();
     fish.style.setProperty('--fish-depth', `${16 + (index * 23) % 64}%`);
     fish.style.setProperty('--swim-time', `${13 + (index * 7) % 14}s`);
@@ -203,6 +204,10 @@ const StudyPond = (() => {
     fish.style.setProperty('--float-left', `${8 + (index * 19) % 81}%`);
     fish.style.setProperty('--float-delay', `${index * 90}ms`);
     appendPixelFish(fish,index,color,lost,species);
+    if (!lost && typeof givePondFishLife === 'function') {
+      const sprite = fishSpriteShapes.find(sprite=>sprite.name===species);
+      if (sprite) givePondFishLife(fish,sprite,index);
+    }
     return fish;
   }
 
@@ -290,7 +295,12 @@ const StudyPond = (() => {
       'Daily survival requirements met.';
     const signature=liveFish.join('|');
     if (schoolSignature!==signature) {
-      scene.querySelector('.pond-school').replaceChildren(...liveFish.map((species,i)=>makeFish(species,i)));
+      const school = scene.querySelector('.pond-school');
+      const existing = new Map([...school.children].map(fish=>[fish.dataset.species,fish]));
+      for (const [species,fish] of existing) if (!liveFish.includes(species)) fish.remove();
+      liveFish.forEach((species,index)=>{
+        if (!existing.has(species)) school.append(makeFish(species,index));
+      });
       schoolSignature=signature;
     }
     const balance = pondSpendableSeconds(pond,activity);
@@ -393,6 +403,9 @@ const StudyPond = (() => {
       dock = document.getElementById('pond-dock');
       shop = document.getElementById('pond-shop');
       scene = document.getElementById('pond-background');
+      const water = scene.querySelector('.pond-water');
+      water.classList.add('pond-habitat');
+      if (typeof watchPondLife === 'function') watchPondLife(water);
       resizeScenery();
       window.addEventListener('resize', () => {
         cancelAnimationFrame(sceneryFrame);

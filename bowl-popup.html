@@ -44,27 +44,7 @@
       var(--bowl-surface) 52%, var(--bowl-bg) 100%);
   }
 
-  /* Fish layer */
-  #bowl-fish { position: absolute; inset: 0; overflow: hidden; }
-  .bf {
-    position: absolute;
-    width: 44px;
-    height: auto;
-    image-rendering: pixelated;
-    pointer-events: none;
-  }
-
-  /* Bubbles */
-  #bubbles { position: absolute; inset: 0; pointer-events: none; }
-  .bubble {
-    position: absolute; border-radius: 50%;
-    border: 1px solid rgba(255,255,255,0.09);
-    animation: rise linear infinite;
-  }
-  @keyframes rise {
-    0%   { transform: translateY(0)      scale(1);   opacity: 0.45; }
-    100% { transform: translateY(-120px) scale(1.7); opacity: 0;    }
-  }
+  #bowl-fish { inset:12% 13% 11%; }
 
   /* Glass SVG on top — rim, edge ring, sheen */
   #bowl-glass {
@@ -156,6 +136,7 @@
   .lm input::placeholder { color: var(--bowl-dim); }
   .lm-acts { display: flex; gap: 5px; justify-content: flex-end; }
 </style>
+<link rel="stylesheet" href="study-pond.css?v=14">
 </head>
 <body>
 <div id="bowl-root">
@@ -166,11 +147,8 @@
   <!-- 2. Fish -->
   <div id="bowl-fish"></div>
 
-  <!-- 3. Bubbles -->
-  <div id="bubbles"></div>
-
   <!--
-    4. Glass SVG overlay  (viewBox 440 × 440)
+    3. Glass SVG overlay  (viewBox 440 × 440)
        Bowl body ellipse  : cx=220  cy=238  rx=211  ry=194   ← same as clip-path
        Open rim           : cx=220  cy=70   rx=152  ry=21
   -->
@@ -264,7 +242,8 @@
 
 </div><!-- #bowl-root -->
 
-<script src="fish-colors.js"></script>
+<script src="fish-colors.js?v=11"></script>
+<script src="pond-scenery.js?v=10"></script>
 <script>
 /*
  * SYNC STRATEGY — single source of truth lives in the MAIN PAGE.
@@ -274,14 +253,11 @@
  *   where startWall = the absolute wall-clock millisecond when the timer
  *   was last started (Date.now() at that moment).
  *
- * This popup is DISPLAY-ONLY for the running time:
- *   currentT = (Date.now() - startWall) / 1000   [when running]
- *   currentT = t                                   [when paused]
+ * The display adds elapsed running time to the saved value of t. Pausing
+ * freezes t, and resuming sets a fresh startWall while preserving t.
  *
- * Controls (start/pause/reset/lap) write a command back to localStorage
- * key 'fishbowl_cmd' and the main page acts on it within 250ms.
- * The popup never runs its own interval for the clock — it derives the
- * time from wall-clock arithmetic so it is always perfectly in sync.
+ * Start and pause call the opener directly when available. The storage
+ * channel carries commands when direct access is unavailable.
  */
 
 const STATE_KEY = 'fishbowl_state';
@@ -296,8 +272,8 @@ let pend = null;   // pending lap
 
 // ── Derive current time purely from wall clock ─────────────────────────────────
 function curT() {
-  if (!st.run || !st.startWall) return st.t;
-  const elapsed = (Date.now() - st.startWall) / 1000;
+  if (!st.run || st.startWall == null) return st.t;
+  const elapsed = Math.max(0, (Date.now() - st.startWall) / 1000);
   return st.mode === 'countdown'
     ? Math.max(0, st.t - elapsed)
     : st.t + elapsed;
@@ -317,7 +293,7 @@ function render() {
   } else {
     lt.textContent = '';
   }
-  document.getElementById('sbtn').textContent = st.run ? '[ pause ]' : '[ start ]';
+  document.getElementById('sbtn').textContent = st.run ? '[ pause ]' : st.t > 0 ? '[ resume ]' : '[ start ]';
   document.getElementById('lbtn').disabled = !st.run;
 }
 
@@ -326,20 +302,13 @@ function pollState() {
   try {
     const raw = localStorage.getItem(STATE_KEY);
     if (!raw) return;
-    const parsed = JSON.parse(raw);
-    // Only update if something meaningful changed
-    if (parsed.run    !== st.run  ||
-        parsed.mode   !== st.mode ||
-        parsed.laps?.length !== st.laps?.length) {
-      st = parsed;
-    } else {
-      // Always update t and startWall so time stays accurate
-      st.t         = parsed.t;
-      st.startWall = parsed.startWall;
-    }
+    st = JSON.parse(raw);
   } catch {}
   render();
 }
+window.addEventListener('storage', event => {
+  if (event.key === STATE_KEY) pollState();
+});
 setInterval(pollState, 100);
 
 // ── Send commands to main page via localStorage ────────────────────────────────
@@ -352,7 +321,18 @@ function sendCmd(cmd, payload) {
 }
 
 // ── Controls ── write commands; display updates on next poll ───────────────────
-function doToggle() { sendCmd(st.run ? 'pause' : 'start'); }
+function doToggle() {
+  let owner;
+  try {
+    if (!window.opener?.closed && typeof window.opener?.toggleTimer === 'function') owner = window.opener;
+  } catch {}
+  if (owner) {
+    owner.toggleTimer();
+    pollState();
+  } else {
+    sendCmd('toggle');
+  }
+}
 function doReset()  { sendCmd('reset'); }
 
 function doLap() {
@@ -383,65 +363,7 @@ document.getElementById('linput').addEventListener('keydown', e => {
   if (e.key === 'Escape') cancelLap();
 });
 
-// ── Fish animation ─────────────────────────────────────────────────────────────
-const bents = []; let bframe = 0;
-const nextBowlFishColor = createFishColorCycle();
-
-function spawnBF() {
-  const sky = document.getElementById('bowl-fish');
-  const fr = Math.random() > 0.5;
-  const el = createPixelFish(document,swimmingFishIndexes[Math.floor(Math.random()*swimmingFishIndexes.length)],nextBowlFishColor());
-  el.className = 'bf';
-  el.style.scale = fr ? '-1 1' : '1';
-  el.style.opacity = (Math.random() * 0.16 + 0.68).toFixed(2);
-  const yp = Math.random() * 50 + 20;   // 20%–70% of height
-  let xp = fr ? 112 : -18;
-  el.style.top = yp + '%'; el.style.left = xp + '%';
-  sky.appendChild(el);
-  return { el, xp, yp,
-    speed: Math.random() * 0.42 + 0.10,
-    dir:   fr ? -1 : 1,
-    wave:  Math.random() * Math.PI * 2,
-    wAmp:  Math.random() * 1.3 + 0.5 };
-}
-
-// Seed fish spread across the bowl
-for (let i = 0; i < 6; i++) {
-  const e = spawnBF();
-  if (e) { e.xp = Math.random() * 70 + 8; e.el.style.left = e.xp + '%'; bents.push(e); }
-}
-
-function animBowl() {
-  bframe++;
-  if (bframe % 115 === 0 && Math.random() > 0.42) {
-    const e = spawnBF(); if (e) bents.push(e);
-  }
-  for (let i = bents.length - 1; i >= 0; i--) {
-    const e = bents[i];
-    if (!e || !e.el.isConnected) { bents.splice(i, 1); continue; }
-    e.xp += e.speed * e.dir * 0.07;
-    const yo = Math.sin(bframe * 0.028 + e.wave) * e.wAmp;
-    e.el.style.left = e.xp + '%';
-    e.el.style.top  = (e.yp + yo) + '%';
-    if ((e.dir === -1 && e.xp < -22) || (e.dir === 1 && e.xp > 114)) {
-      e.el.remove(); bents.splice(i, 1);
-    }
-  }
-  requestAnimationFrame(animBowl);
-}
-requestAnimationFrame(animBowl);
-
-// ── Bubbles ────────────────────────────────────────────────────────────────────
-const bc = document.getElementById('bubbles');
-[3, 4, 3, 5, 4, 3, 6, 4, 5, 3].forEach((s, i) => {
-  const b = document.createElement('div'); b.className = 'bubble';
-  b.style.width  = s + 'px'; b.style.height = s + 'px';
-  b.style.left   = (22 + Math.random() * 56) + '%';
-  b.style.bottom = (8  + Math.random() * 24) + '%';
-  b.style.animationDuration = (5 + Math.random() * 6) + 's';
-  b.style.animationDelay   = (i * 0.7 + Math.random() * 3) + 's';
-  bc.appendChild(b);
-});
+if (typeof mountPondShowcase === 'function') mountPondShowcase(document.getElementById('bowl-fish'));
 
 // Initial render from whatever state is already in localStorage
 pollState();

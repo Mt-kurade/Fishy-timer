@@ -305,7 +305,6 @@ const fishSpriteShapes = [
 
 // Reveal a rocky-bed resident in the starter school and two as the pond grows.
 const pondSpriteOrder = [0,9,1,10,2,11,3,4,5,6,7,8];
-const swimmingFishIndexes = fishSpriteShapes.flatMap((species,index) => species.rows && species.bed === undefined ? [index] : []);
 const importedFishImages = new Map();
 
 function drawImportedFish(canvas, {atlas:[x,y,width,height],image='sea-creatures.png'}) {

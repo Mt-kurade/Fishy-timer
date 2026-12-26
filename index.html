@@ -461,7 +461,7 @@
     .metric-grid{grid-template-columns:repeat(2,1fr)}.finish-estimate{align-items:flex-start;flex-direction:column}.finish-estimate span{text-align:left}.current-grid{grid-template-columns:1fr}.task-timer{text-align:left}.plan-task{grid-template-columns:66px 4px 1fr}.plan-task>.plan-actions{grid-column:3}.up-next{grid-template-columns:70px 1fr}.analytics-grid,.settings-grid,.review-lists{grid-template-columns:1fr}.mapping-grid,.mapping-row{grid-template-columns:1fr}.review-grid{grid-template-columns:1fr}
   }
 </style>
-<link rel="stylesheet" href="study-pond.css?v=13"/>
+<link rel="stylesheet" href="study-pond.css?v=14"/>
 </head>
 <body>
 <div id="pond-opening" class="pond-opening" hidden>
@@ -472,7 +472,7 @@
   </div>
   <button type="button" id="pond-start-dive" hidden>Dive into Fishyy</button>
 </div>
-<script src="pond-scenery.js?v=9"></script>
+<script src="pond-scenery.js?v=10"></script>
 <script>
   (() => {
     const opening = document.getElementById('pond-opening');
@@ -814,9 +814,9 @@
   </div>
 </div>
 
-<script src="fish-colors.js?v=10"></script>
+<script src="fish-colors.js?v=11"></script>
 <!-- Version the pond script when its required HTML changes. -->
-<script src="study-pond.js?v=13"></script>
+<script src="study-pond.js?v=14"></script>
 <script>
 // ── Daily colour system ─────────────────────────────────────────────────────
 // The local calendar date chooses a complete, hand-tuned palette. Consecutive
@@ -1481,24 +1481,22 @@ let lastCmdTs = (()=>{
   catch{return 0;}
 })();
 
-function pushBowlState(){
-  try{
-    localStorage.setItem(BOWL_STATE_KEY, JSON.stringify({
-      // S.t is the value at startedAt. Both windows add the same wall-clock
-      // delta exactly once, so opening a pop-out cannot accelerate the timer.
-      t: S.t, run: S.run, mode: S.mode, ls: S.ls, laps: S.laps,
-      startWall: (S.run && S.startedAt !== null) ? S.startedAt : null
-    }));
-  }catch{}
+function getBowlState(){
+  return {t:S.t, run:S.run, mode:S.mode, ls:S.ls, laps:S.laps, startWall:S.startedAt};
 }
 
-function processCmd(){
+function pushBowlState(){
+  try{ localStorage.setItem(BOWL_STATE_KEY, JSON.stringify(getBowlState())); }catch{}
+}
+
+function processCmd(message){
   try{
-    const raw = localStorage.getItem(CMD_KEY); if(!raw) return;
+    const raw = message ?? localStorage.getItem(CMD_KEY); if(!raw) return;
     const c = JSON.parse(raw);
     if(!c || c.ts <= lastCmdTs) return;
     lastCmdTs = c.ts;
     switch(c.cmd){
+      case 'toggle': toggleTimer();     break;
       case 'start': if(!S.run) play();  break;
       case 'pause': if(S.run)  pause(); break;
       case 'reset': resetTimer();       break;
@@ -1525,6 +1523,9 @@ function processCmd(){
     }
   }catch{}
 }
+window.addEventListener('storage', event => {
+  if (event.key === CMD_KEY && event.newValue) processCmd(event.newValue);
+});
 setInterval(processCmd, 200);
 
 // ── Autosave ──────────────────────────────────────────────────────────────────
@@ -1581,9 +1582,7 @@ const pad=n=>String(Math.floor(Math.abs(n))).padStart(2,'0');
 const fmt=s=>`${pad(s/60)}:${pad(s%60)}`;
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 function getCurrentT(){
-  if(!S.run||S.startedAt===null)return S.t;
-  const elapsed=Math.max(0,(Date.now()-S.startedAt)/1000);
-  return S.mode==='countdown'?Math.max(0,S.t-elapsed):S.t+elapsed;
+  return timerValueAt(Date.now());
 }
 function lapTiming(now, mode = S.mode, previousLapEnd = S.ls) {
   const end = Math.max(0, Number(now) || 0);
@@ -1599,6 +1598,7 @@ function updClock(){
   document.getElementById('seg-m').textContent=pad(t/60);
   document.getElementById('seg-s').textContent=pad(t%60);
   document.getElementById('clock').classList.toggle('paused',!S.run);
+  document.getElementById('sbtn').textContent=S.run?'[ pause timer ]':S.t>0?'[ resume timer ]':'[ start timer ]';
   const tk=document.getElementById('ticker');
   if(S.run){const e=getCurrentT()-S.ls;tk.innerHTML=`lap ${S.laps.length+1} &nbsp;<span class="t">${fmt(e)}</span>`;}
   else tk.textContent='';
@@ -1617,11 +1617,12 @@ function play(){
   if(S.run)return;
   const playWall=Date.now();
   S.run=true; S.startedAt=playWall;
-  if(S.sessionStartWall == null) S.sessionStartWall=playWall;
+  if(S.sessionStartWall == null){
+    S.sessionStartWall=playWall;
+    currentCalColorSeed=Math.floor(Math.random() * 12);
+  }
   S.calRunStartWall=playWall;
-  currentCalColorSeed=Math.floor(Math.random() * 12);
   iv=setInterval(tick,250);
-  document.getElementById('sbtn').textContent='[ pause timer ]';
   document.getElementById('lbtn').disabled=false;
   // Record start event with current lap name
   saveCalSegment({type:'start', wall:playWall, lapName: currentLapName, colorSeed:currentCalColorSeed, timerAtLapStart: getCurrentT()});
@@ -1632,9 +1633,9 @@ function pause(at=Date.now()){
   if(!S.run&&S.startedAt===null)return;
   const pauseWall=at;
   splitActiveRunAtMidnight(pauseWall);
+  if(!S.run)return;
   S.t=timerValueAt(pauseWall); S.startedAt=null; S.run=false;
   clearInterval(iv); iv=null;
-  document.getElementById('sbtn').textContent='[ start timer ]';
   // Keep lap button enabled while paused so user can still save a lap
   if(S.t > 0) document.getElementById('lbtn').disabled=false;
   // Record pause event
@@ -1668,6 +1669,7 @@ function resetTimer(){
   updClock(); renderLaps(); pushBowlState(); refreshTracker();
 }
 function setMode(m){
+  if(S.mode===m)return;
   S.mode=m;
   document.getElementById('btn-sw').classList.toggle('on',m==='stopwatch');
   document.getElementById('btn-cd').classList.toggle('on',m==='countdown');
@@ -2116,7 +2118,7 @@ function openBowlWindow(){
   pushBowlState();
   const sw=window.screen.availWidth,sh=window.screen.availHeight;
   const left=Math.max(0,sw-BOWL_W-20),top=Math.max(0,sh-BOWL_H-60);
-  const win=window.open('bowl-popup.html','FishyBowl',
+  const win=window.open('bowl-popup.html?v=3','FishyBowl',
     `width=480,height=220,left=${left},top=${top},resizable=no,scrollbars=no,toolbar=no,menubar=no,location=no,status=no`);
   if(!win){showToast('> pop-ups blocked — allow pop-ups for this site');return;}
   pipWin=win;
@@ -2146,7 +2148,7 @@ function buildBowlInPip(pw){
     #pip-close:hover{border-color:var(--danger);color:var(--danger);}
     #pip-body{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;overflow:hidden;}
     #pip-fish{position:absolute;inset:0;overflow:hidden;pointer-events:none;}
-    .pf{position:absolute;width:38px;height:auto;image-rendering:pixelated;pointer-events:none;}
+
     .clock{font-family:'Times New Roman',Times,serif;font-size:4.6rem;font-weight:700;color:var(--text);letter-spacing:-0.03em;line-height:1;text-align:center;position:relative;z-index:2;}
     .clock .sep{color:var(--dim);animation:blink 1s step-end infinite;}
     .clock.paused .sep{animation:none;opacity:0.20;}
@@ -2171,6 +2173,10 @@ function buildBowlInPip(pw){
     .lm input::placeholder{color:var(--dim);}
     .lm-acts{display:flex;gap:5px;justify-content:flex-end;}
   </style>`;
+  const pondStyles = doc.createElement('link');
+  pondStyles.rel = 'stylesheet';
+  pondStyles.href = new URL('study-pond.css?v=14',document.baseURI).href;
+  doc.head.append(pondStyles);
   doc.body.style.background=palette.bg;
   doc.body.innerHTML=`<div id="pip-root">
     <div id="pip-bar"><span class="lbl" id="mlbl">// stopwatch</span><button id="pip-close">✕</button></div>
@@ -2192,11 +2198,11 @@ function buildBowlInPip(pw){
     <div id="pip-foot"><span class="wl">~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~  ~</span></div>
   </div>`;
 
-  const STATE_KEY='fishbowl_state',CMD_KEY='fishbowl_cmd';
+  const CMD_KEY='fishbowl_cmd';
   const pad=n=>String(Math.floor(Math.abs(n))).padStart(2,'0');
   const fmt=s=>`${pad(s/60)}:${pad(s%60)}`;
-  let st={t:0,run:false,mode:'stopwatch',ls:0,laps:[],startWall:null},pend=null;
-  function curT(){if(!st.run||!st.startWall)return st.t;const el=(Date.now()-st.startWall)/1000;return st.mode==='countdown'?Math.max(0,st.t-el):st.t+el;}
+  let st=getBowlState(),pend=null;
+  const curT=getCurrentT;
   function render(){
     const t=Math.floor(curT());
     doc.getElementById('sm').textContent=pad(t/60);doc.getElementById('ss').textContent=pad(t%60);
@@ -2204,14 +2210,14 @@ function buildBowlInPip(pw){
     doc.getElementById('mlbl').textContent=`// ${st.mode}`;
     const lt=doc.getElementById('ltick');
     if(st.run){const e=curT()-st.ls;lt.innerHTML=`lap ${st.laps.length+1} <span class="t">${fmt(e)}</span>`;}else lt.textContent='';
-    doc.getElementById('sbtn').textContent=st.run?'[ pause ]':'[ start ]';
+    doc.getElementById('sbtn').textContent=st.run?'[ pause ]':st.t>0?'[ resume ]':'[ start ]';
     doc.getElementById('lbtn').disabled=!st.run;
   }
-  function pollState(){try{const raw=localStorage.getItem(STATE_KEY);if(!raw)return;const p=JSON.parse(raw);st.t=p.t;st.run=p.run;st.mode=p.mode||'stopwatch';st.ls=p.ls||0;st.laps=p.laps||[];st.startWall=p.startWall;}catch{}render();}
-  setInterval(pollState,100);
+  function pollState(){st=getBowlState();render();}
+  pw.setInterval(pollState,100);
   function sendCmd(cmd,payload){try{localStorage.setItem(CMD_KEY,JSON.stringify({cmd,payload,ts:Date.now()}));}catch{}}
   doc.getElementById('pip-close').onclick=()=>pw.close();
-  doc.getElementById('sbtn').onclick=()=>sendCmd(st.run?'pause':'start');
+  doc.getElementById('sbtn').onclick=()=>{toggleTimer();pollState();};
   doc.getElementById('rbtn').onclick=()=>sendCmd('reset');
   doc.getElementById('lbtn').onclick=()=>{
     if(!st.run)return;const now=curT();const start=st.mode==='stopwatch'?0:st.ls;const dur=now-start;if(dur<1)return;
@@ -2226,32 +2232,7 @@ function buildBowlInPip(pw){
   doc.getElementById('lcancelbtn').onclick=()=>{pend=null;doc.getElementById('lap-ovl').style.display='none';};
   doc.getElementById('linput').addEventListener('keydown',e=>{if(e.key==='Enter')doc.getElementById('lsavebtn').click();if(e.key==='Escape')doc.getElementById('lcancelbtn').click();});
 
-  const pfents=[];let pfframe=0;
-  const nextPipFishColor = createFishColorCycle();
-  function spawnPF(){
-    const sky=doc.getElementById('pip-fish');
-    const fr=Math.random()>.5;
-    const el=createPixelFish(doc,swimmingFishIndexes[Math.floor(Math.random()*swimmingFishIndexes.length)],nextPipFishColor());
-    el.className='pf';
-    el.style.scale=fr?'-1 1':'1';
-    el.style.opacity=(Math.random()*0.14+0.66).toFixed(2);
-    const yp=Math.random()*78+8;let xp=fr?108:-16;
-    el.style.top=yp+'%';el.style.left=xp+'%';sky.appendChild(el);
-    return{el,xp,yp,speed:Math.random()*0.4+0.10,dir:fr?-1:1,wave:Math.random()*Math.PI*2,wAmp:Math.random()*1.2+0.4};
-  }
-  for(let i=0;i<5;i++){const e=spawnPF();if(e){e.xp=Math.random()*72+8;e.el.style.left=e.xp+'%';pfents.push(e);}}
-  function animPip(){
-    pfframe++;
-    if(pfframe%120===0&&Math.random()>0.45){const e=spawnPF();if(e)pfents.push(e);}
-    for(let i=pfents.length-1;i>=0;i--){
-      const e=pfents[i];if(!e||!e.el.isConnected){pfents.splice(i,1);continue;}
-      e.xp+=e.speed*e.dir*0.07;const yo=Math.sin(pfframe*0.028+e.wave)*e.wAmp;
-      e.el.style.left=e.xp+'%';e.el.style.top=(e.yp+yo)+'%';
-      if((e.dir===-1&&e.xp<-20)||(e.dir===1&&e.xp>112)){e.el.remove();pfents.splice(i,1);}
-    }
-    pw.requestAnimationFrame(animPip);
-  }
-  pw.requestAnimationFrame(animPip);
+  if (typeof mountPondShowcase === 'function') mountPondShowcase(doc.getElementById('pip-fish'));
   pollState();
 }
 

@@ -48,6 +48,20 @@ test('the shop catalogue covers every species with sprite artwork', () => {
   assert.deepEqual([...catalogue.listed].sort(),[...catalogue.drawn].sort());
 });
 
+test('the shared aquarium assigns surface, diving, and bed habitats', () => {
+  const aquarium = vm.createContext({});
+  vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+'\n'+fs.readFileSync('pond-scenery.js','utf8')+
+    '\nthis.habitats = Object.fromEntries(fishSpriteShapes.map(sprite=>[sprite.name,pondHabitat(sprite)]));',aquarium);
+  assert.equal(Object.keys(aquarium.habitats).length,24);
+  assert.equal(aquarium.habitats['Cherry shrimp'],'surface');
+  assert.equal(aquarium.habitats.Nudibranch,'surface');
+  assert.equal(aquarium.habitats.Octopus,'diver');
+  assert.equal(aquarium.habitats.Clam,'shell');
+  assert.equal(aquarium.habitats.Barnacles,'shell');
+  assert.equal(aquarium.habitats.Lobster,'bed');
+  assert.equal(aquarium.habitats.Koi,'open');
+});
+
 test('the supplied creatures are purchased individually, with shellfish priced below lobster and octopus', () => {
   const start=newStudyPond('2026-11-29');
   assert.equal(buyPondFish(start,{seconds:3600},'Barnacles').spent,3600);
@@ -176,7 +190,7 @@ test('the imported creatures use distinct crops from their transparent PNGs', ()
   };
   const c=vm.createContext({document:doc,URL});
   vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+
-    '\nthis.sprites=fishSpriteShapes;this.swimmers=swimmingFishIndexes;',c);
+    '\nthis.sprites=fishSpriteShapes;',c);
   const imported=c.sprites.filter(sprite=>sprite.atlas);
   assert.equal(imported.length,12);
   const beds=imported.filter(sprite=>sprite.bed!==undefined).map(sprite=>sprite.bed);
@@ -186,7 +200,6 @@ test('the imported creatures use distinct crops from their transparent PNGs', ()
     const canvas=c.createPixelFish(doc,index);
     assert.equal(canvas.width,58);
     assert.equal(canvas.height,40);
-    assert.ok(!c.swimmers.includes(index));
     const filename=sprite.image||'sea-creatures.png';
     const image=fs.readFileSync(filename);
     assert.equal(image[25],6); // RGBA PNG
