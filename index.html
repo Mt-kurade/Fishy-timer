@@ -816,7 +816,7 @@
 
 <script src="fish-colors.js?v=11"></script>
 <!-- Version the pond script when its required HTML changes. -->
-<script src="study-pond.js?v=14"></script>
+<script src="study-pond.js?v=15"></script>
 <script>
 // ── Daily colour system ─────────────────────────────────────────────────────
 // The local calendar date chooses a complete, hand-tuned palette. Consecutive
@@ -2956,7 +2956,7 @@ const PlanApp = (() => {
       const {onTime} = pondTaskOutcome(task, pondLocalDay());
       StudyPond.react('happy', onTime ? 'On time! Your pond earned fish food.' : 'Task complete! You earned fish food.');
     } else {
-      StudyPond.react('sad', 'Unfinished work puts the collection at risk. Complete it before midnight.');
+      StudyPond.react('sad', 'There’s still work left on this task.');
     }
   }
 
@@ -2987,7 +2987,6 @@ const PlanApp = (() => {
     }, {
       seconds:Math.floor(legacy + plan),
       completed:0,
-      unfinished:tasks.filter(task => pondTaskUnfinished(task,day)).length,
       overdue:tasks.filter(task => pondTaskMissed(task,day)).map(task => task.id)
     });
   }

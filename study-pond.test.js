@@ -103,22 +103,41 @@ test('a below-target study total has no effect on the school until the date chan
   assert.equal(sameDay,saved);
 });
 
-test('an unfinished task at midnight destroys the collection even if study hours were met', () => {
+test('three study hours protect the collection even with unfinished tasks', () => {
   const saved=buyPondFish(newStudyPond('2026-11-28'),{seconds:18000},'Cherry shrimp');
-  const abandoned=rollStudyPond(saved,'2026-11-29',()=>({seconds:18000,unfinished:1}));
-  assert.equal(abandoned.abandoned,true);
-  assert.equal(abandoned.loss.join(','),saved.fish.join(','));
-  assert.equal(abandoned.fish.join(','),'Koi,Rainbow trout');
-  assert.equal(abandoned.failure,'1 unfinished task');
-  assert.equal(buyPondFish(abandoned,{seconds:18000},'Cherry shrimp'),abandoned);
-  assert.equal(context.recoverStudyPond(abandoned,{seconds:10799,unfinished:0}),abandoned);
-  assert.equal(context.recoverStudyPond(abandoned,{seconds:10800,unfinished:1}),abandoned);
-  const restored=context.recoverStudyPond(abandoned,{seconds:10800,unfinished:0});
-  assert.equal(restored.abandoned,false);
-  assert.equal(restored.fish.length,2);
+  const tomorrow=rollStudyPond(saved,'2026-11-29',()=>({seconds:10800,unfinished:3,overdue:['task']}));
+  assert.equal(tomorrow.abandoned,false);
+  assert.equal(tomorrow.fish,saved.fish);
+  assert.equal(tomorrow.loss.length,0);
 });
 
-test('missed deadlines lock the shop but preserve the collection during the day', () => {
+test('an abandoned pond reopens immediately at three study hours despite overdue tasks', () => {
+  const saved=buyPondFish(newStudyPond('2026-11-28'),{seconds:18000},'Cherry shrimp');
+  const abandoned=rollStudyPond(saved,'2026-11-29',()=>({seconds:10799,completed:12}));
+  assert.equal(abandoned.abandoned,true);
+  assert.equal(abandoned.loss.join(','),saved.fish.join(','));
+  assert.equal(abandoned.failure,'under 3 hours studied');
+  assert.equal(buyPondFish(abandoned,{seconds:18000},'Cherry shrimp'),abandoned);
+  assert.equal(context.recoverStudyPond(abandoned,{seconds:10799,completed:12}),abandoned);
+  const activity={seconds:10800,unfinished:1,overdue:['task']};
+  const restored=context.recoverStudyPond(abandoned,activity);
+  assert.equal(restored.abandoned,false);
+  assert.equal(restored.fish.length,2);
+  assert.equal(buyPondFish(restored,activity,'Bluegill').fish.at(-1),'Bluegill');
+});
+
+test('old task-only losses automatically restore the saved collection', () => {
+  const day='2026-11-29';
+  const old={...newStudyPond(day),abandoned:true,failure:'1 unfinished task',failedDay:'2026-11-28',
+    loss:['Koi','Rainbow trout','Cherry shrimp']};
+  const restored=rollStudyPond(old,day,()=>assert.fail('The day is still in progress'));
+  assert.equal(restored.abandoned,false);
+  assert.equal(restored.fish,old.loss);
+  assert.equal(restored.loss.length,0);
+  assert.equal(restored.failedDay,undefined);
+});
+
+test('missed deadlines can be detected without locking the shop', () => {
   const day='2026-11-28';
   const task={date:day,status:'in-progress',planned_start:'13:00',planned_end:'14:00'};
   assert.equal(context.pondTaskMissed(task,day,new Date(2026,10,28,13,59)),false);
@@ -127,7 +146,7 @@ test('missed deadlines lock the shop but preserve the collection during the day'
   assert.equal(context.pondTaskUnfinished({...task,status:'completed',actual_finish:new Date(2026,10,29,0,1).toISOString()},day),true);
   assert.equal(context.pondTaskUnfinished({...task,status:'completed',actual_finish:new Date(2026,10,28,23,59).toISOString()},day),false);
   const pond=newStudyPond(day);
-  assert.equal(buyPondFish(pond,{seconds:18000,overdue:['task']},'Cherry shrimp'),pond);
+  assert.equal(buyPondFish(pond,{seconds:18000,overdue:['task']},'Cherry shrimp').fish.at(-1),'Cherry shrimp');
   assert.equal(pond.fish.length,2);
 });
 
@@ -140,9 +159,10 @@ test('alerts escalate in the evening and catch up without repeating older remind
   missed.keys.forEach(key=>sent.add(key));
   assert.equal(context.pondReminder(pond,activity,new Date(2026,10,28,15),sent),null);
   const warning=context.pondReminder(pond,activity,new Date(2026,10,28,23),sent);
-  assert.equal(warning.title,'Final pond warning');
+  assert.equal(warning.title,'Final pond reminder');
   warning.keys.forEach(key=>sent.add(key));
   assert.equal(context.pondReminder(pond,activity,new Date(2026,10,28,23,30),sent),null);
+  assert.equal(context.pondReminder(pond,{...activity,seconds:10800},new Date(2026,10,28,23),new Set(missed.keys)),null);
   const failed=rollStudyPond(pond,'2026-11-29',()=>activity);
   assert.equal(context.pondReminder(failed,activity,new Date(2026,10,29,0),sent).title,'Pond abandoned');
 });

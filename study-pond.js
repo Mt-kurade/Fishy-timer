@@ -47,10 +47,7 @@ function newStudyPond(day) {
 }
 
 function pondFailure(activity) {
-  const reasons = [];
-  if (activity.seconds < POND_GOAL_SECONDS) reasons.push('under 3 hours studied');
-  if (activity.unfinished) reasons.push(`${activity.unfinished} unfinished task${activity.unfinished === 1 ? '' : 's'}`);
-  return reasons.join(' · ');
+  return activity.seconds < POND_GOAL_SECONDS ? 'under 3 hours studied' : '';
 }
 
 function recoverStudyPond(pond, activity) {
@@ -58,16 +55,12 @@ function recoverStudyPond(pond, activity) {
   return {...pond, abandoned:false};
 }
 
-function pondLocked(pond, activity) {
-  return pond.abandoned || Boolean(activity.overdue?.length);
-}
-
 function pondSpendableSeconds(pond, activity) {
   return Math.max(0,activity.seconds-pond.spent);
 }
 
 function buyPondFish(pond, activity, species) {
-  if (pondLocked(pond,activity) || !Object.hasOwn(POND_PRICE_HOURS,species) || pond.fish.includes(species)) return pond;
+  if (pond.abandoned || !Object.hasOwn(POND_PRICE_HOURS,species) || pond.fish.includes(species)) return pond;
   const price = POND_PRICE_HOURS[species]*3600;
   if (pondSpendableSeconds(pond,activity) < price) return pond;
   return {...pond,fish:[...pond.fish,species],spent:pond.spent+price};
@@ -75,6 +68,11 @@ function buyPondFish(pond, activity, species) {
 
 function rollStudyPond(saved, today, readActivity) {
   let pond = saved || newStudyPond(today);
+  // Older saves can be abandoned solely because a task was unfinished.
+  if (pond.abandoned && /^\d+ unfinished tasks?$/.test(pond.failure)) {
+    pond = {...pond, fish:pond.loss.length ? pond.loss : pond.fish, loss:[], abandoned:false,
+      failure:undefined, failedDay:undefined};
+  }
   let loss = [];
   while (pond.day < today) {
     const activity = readActivity(pond.day);
@@ -106,19 +104,19 @@ function pondTaskMissed(task, day, now = new Date()) {
 
 function pondReminder(pond, activity, now, sent) {
   const day = pondLocalDay(now);
-  if (pond.failedDay && !sent.has(`failure:${pond.failedDay}`)) {
-    return {keys:[`failure:${pond.failedDay}`],title:'Pond abandoned',body:`${pond.failure}. Your collection was lost. Complete 3 hours and every task today to rebuild.`};
+  if (pond.abandoned && pond.failedDay && !sent.has(`failure:${pond.failedDay}`)) {
+    return {keys:[`failure:${pond.failedDay}`],title:'Pond abandoned',body:'Yesterday ended below 3 hours of study. Study for 3 hours today to reopen the pond.'};
   }
   const missed = (activity.overdue || []).map(id=>`missed:${day}:${id}`).filter(key=>!sent.has(key));
   if (missed.length) {
-    return {keys:missed,title:'Task deadline missed',body:`${missed.length} missed task${missed.length===1?'':'s'}. The pond is deteriorating. Finish all tasks before midnight to save your collection.`};
+    return {keys:missed,title:'Task deadline missed',body:`${missed.length} missed task${missed.length===1?'':'s'}. Check Today to review your schedule.`};
   }
   const stage = [23,21,18].find(hour=>now.getHours()>=hour);
   const failure = pondFailure(activity);
   if (!stage || !failure) return null;
   const keys = [18,21,23].filter(hour=>hour<=stage).map(hour=>`warning:${day}:${hour}`);
   if (sent.has(keys.at(-1))) return null;
-  return {keys,title:stage===23?'Final pond warning':'Pond at risk',body:`${failure}. Complete your daily study and tasks by midnight or lose the collection.`};
+  return {keys,title:stage===23?'Final pond reminder':'Pond study reminder',body:'Reach 3 hours of study by midnight to keep your pond.'};
 }
 
 function pondTaskOutcome(task, day) {
@@ -276,10 +274,10 @@ const StudyPond = (() => {
       scene.dataset.mood = 'calm';
     }
     showDailyLoss(today, pond);
-    if (rolled.abandoned && !pond.abandoned) say('Pond restored. Your two starter fish have returned.');
-    const locked = pondLocked(pond,activity);
+    if ((previous?.abandoned || rolled.abandoned) && !pond.abandoned) say('Pond access restored.');
+    const locked = pond.abandoned;
     const failure = pondFailure(activity);
-    const condition = pond.abandoned ? 'abandoned' : locked || (failure && now.getHours()>=21) ? 'neglected' : failure && now.getHours()>=18 ? 'warning' : 'healthy';
+    const condition = locked ? 'abandoned' : failure && now.getHours()>=18 ? 'warning' : 'healthy';
     scene.dataset.condition = condition;
     document.body.dataset.pondCondition = condition;
     const liveFish = pond.abandoned ? [] : pond.fish;
@@ -289,10 +287,9 @@ const StudyPond = (() => {
     panel.querySelector('[data-pond-school]').textContent = `${liveFish.length} creatures · ${available} food`;
     panel.querySelector('[data-pond-feed]').disabled = locked || !available || !liveFish.length;
     panel.querySelector('[data-pond-goal]').textContent = pond.abandoned ?
-      `Pond abandoned — ${pond.failure}. Restore it with 3h and every task today.` : locked ?
-      'Missed task. Shop and feeding suspended. Finish all tasks by midnight.' : failure ?
-      'Midnight survival requires 3h total and every task complete. Failure costs the whole collection.' :
-      'Daily survival requirements met.';
+      'Pond abandoned. Study for 3 hours today to reopen it.' : failure ?
+      'Study for 3 hours total by midnight to keep your pond.' :
+      'Daily study goal met. Your pond is safe for today.';
     const signature=liveFish.join('|');
     if (schoolSignature!==signature) {
       const school = scene.querySelector('.pond-school');
@@ -314,7 +311,7 @@ const StudyPond = (() => {
     const newlyOverdue = activity.overdue.some(id => !seenOverdue.has(id));
     activity.overdue.forEach(id => seenOverdue.add(id));
     if (newlyOverdue && liveFish.length) {
-      react('sad', 'A task deadline was missed. The pond is deteriorating.');
+      react('sad', 'A task deadline passed. Check Today when you’re ready.');
     }
     notify(pond,activity,now);
   }
@@ -350,7 +347,7 @@ const StudyPond = (() => {
     refresh();
     const pond = load();
     const activity = readActivity(pond.day);
-    if (pondLocked(pond,activity) || !pond.fish.length || pond.fed >= pondEarnedFood(activity)) return;
+    if (pond.abandoned || !pond.fish.length || pond.fed >= pondEarnedFood(activity)) return;
     save({...pond, fed:pond.fed + 1});
     playPondFeeding(scene);
     refresh();
