@@ -46,8 +46,15 @@ function newStudyPond(day) {
   return {day,fish:[...POND_STARTERS],spent:0,fed:0,loss:[],abandoned:false};
 }
 
-function pondFailure(activity) {
+function pondFailure(activity, pond) {
+  if (pond?.excusedDay && pond.excusedDay === pond.day) return '';
   return activity.seconds < POND_GOAL_SECONDS ? 'under 3 hours studied' : '';
+}
+
+function excusePondToday(pond, activity) {
+  if (!pondFailure(activity,pond)) return pond;
+  const fish = pond.abandoned && pond.loss.length ? pond.loss : pond.fish;
+  return {...pond, fish, excusedDay:pond.day, abandoned:false, loss:[], failedDay:undefined, failure:undefined};
 }
 
 function recoverStudyPond(pond, activity) {
@@ -76,7 +83,7 @@ function rollStudyPond(saved, today, readActivity) {
   let loss = [];
   while (pond.day < today) {
     const activity = readActivity(pond.day);
-    const failure = pondFailure(activity);
+    const failure = pondFailure(activity,pond);
     loss = failure ? (loss.length ? loss : pond.abandoned ? [] : pond.fish) : [];
     const next = newStudyPond(pondNextDay(pond.day));
     pond = failure ? {...next,loss,abandoned:true,failure,failedDay:pond.day} : {...next,fish:pond.fish};
@@ -112,7 +119,7 @@ function pondReminder(pond, activity, now, sent) {
     return {keys:missed,title:'Task deadline missed',body:`${missed.length} missed task${missed.length===1?'':'s'}. Check Today to review your schedule.`};
   }
   const stage = [23,21,18].find(hour=>now.getHours()>=hour);
-  const failure = pondFailure(activity);
+  const failure = pondFailure(activity,pond);
   if (!stage || !failure) return null;
   const keys = [18,21,23].filter(hour=>hour<=stage).map(hour=>`warning:${day}:${hour}`);
   if (sent.has(keys.at(-1))) return null;
@@ -181,7 +188,7 @@ const StudyPond = (() => {
 
   function save(value) {
     saved = value;
-    try { localStorage.setItem(POND_STORAGE_KEY, JSON.stringify(value)); } catch {}
+    try { localStorage.setItem(POND_STORAGE_KEY, JSON.stringify(value)); return true; } catch { return false; }
   }
 
   function say(text) {
@@ -276,7 +283,7 @@ const StudyPond = (() => {
     showDailyLoss(today, pond);
     if ((previous?.abandoned || rolled.abandoned) && !pond.abandoned) say('Pond access restored.');
     const locked = pond.abandoned;
-    const failure = pondFailure(activity);
+    const failure = pondFailure(activity,pond);
     const condition = locked ? 'abandoned' : failure && now.getHours()>=18 ? 'warning' : 'healthy';
     scene.dataset.condition = condition;
     document.body.dataset.pondCondition = condition;
@@ -286,7 +293,10 @@ const StudyPond = (() => {
     panel.querySelector('[data-pond-time]').textContent = `${Math.floor(minutes / 60)}h ${minutes % 60}m studied today`;
     panel.querySelector('[data-pond-school]').textContent = `${liveFish.length} creatures · ${available} food`;
     panel.querySelector('[data-pond-feed]').disabled = locked || !available || !liveFish.length;
-    panel.querySelector('[data-pond-goal]').textContent = pond.abandoned ?
+    const pass = panel.querySelector('[data-pond-pass]');
+    pass.hidden = !failure;
+    panel.querySelector('[data-pond-goal]').textContent = pond.excusedDay === today ?
+      'Excuse pass active. Your pond is safe until midnight.' : pond.abandoned ?
       'Pond abandoned. Study for 3 hours today to reopen it.' : failure ?
       'Study for 3 hours total by midnight to keep your pond.' :
       'Daily study goal met. Your pond is safe for today.';
@@ -341,6 +351,20 @@ const StudyPond = (() => {
       fish.classList.add('pond-woken');
       setTimeout(() => fish.classList.remove('pond-woken'),3000);
     }
+  }
+
+  function useExcusePass() {
+    const day = pondLocalDay();
+    if (!confirm('Use an excuse pass for today? Your pond will stay open until midnight. Study time, food and shop credit won’t change.')) return;
+    refresh();
+    const pond = load();
+    if (pond.day !== day || day !== pondLocalDay()) return;
+    const next = excusePondToday(pond,readActivity(day));
+    if (next === pond) return;
+    const stored = save(next);
+    refresh();
+    if (!stored) say('Could not save the pass. Check browser storage.');
+    else react('happy','Excuse pass applied for today.');
   }
 
   function feed() {
@@ -409,6 +433,7 @@ const StudyPond = (() => {
         sceneryFrame = requestAnimationFrame(resizeScenery);
       });
       panel.querySelector('[data-pond-feed]').addEventListener('click', feed);
+      panel.querySelector('[data-pond-pass]').addEventListener('click', useExcusePass);
       panel.querySelector('[data-pond-alerts]')?.addEventListener('click', async () => {
         try { await Notification.requestPermission(); } catch {}
         refresh();

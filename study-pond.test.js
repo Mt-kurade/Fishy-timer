@@ -377,3 +377,31 @@ test('a stale pond script cannot prevent the planner from rendering', () => {
   startup.renderPond(true);
   assert.equal(mounts,1);
 });
+
+test('an excuse pass protects the collection only through the selected local day',()=>{
+  const activity={seconds:0,completed:0};
+  const original={...newStudyPond('2026-11-28'),fish:['Koi','Betta']};
+  const safe=context.excusePondToday(original,activity);
+  assert.equal(context.excusePondToday(safe,activity),safe);
+  assert.equal(pondSpendableSeconds(safe,activity),0);
+  assert.equal(pondEarnedFood(activity),0);
+  assert.equal(context.pondReminder(safe,activity,new Date(2026,10,28,23),new Set()),null);
+  assert.equal(context.pondReminder(safe,{...activity,overdue:['task']},new Date(2026,10,28,23),new Set()).title,'Task deadline missed');
+  const next=rollStudyPond(JSON.parse(JSON.stringify(safe)),'2026-11-29',()=>activity);
+  assert.deepEqual(next.fish,original.fish);
+  assert.equal(next.abandoned,false);
+  assert.equal(next.excusedDay,undefined);
+  assert.equal(rollStudyPond(safe,'2026-11-30',()=>activity).abandoned,true);
+});
+
+test('a locked pond can use a pass to recover the lost fish without earning study time',()=>{
+  const activity={seconds:600,completed:0};
+  const original={...newStudyPond('2026-11-28'),fish:['Betta','Koi']};
+  const locked=rollStudyPond(original,'2026-11-29',()=>activity);
+  const restored=context.excusePondToday(locked,activity);
+  assert.equal(restored.abandoned,false);
+  assert.deepEqual(restored.fish,original.fish);
+  assert.equal(restored.loss.length,0);
+  assert.equal(pondSpendableSeconds(restored,activity),600);
+  assert.equal(context.excusePondToday(original,{seconds:10800}),original);
+});
