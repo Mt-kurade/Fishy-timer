@@ -1,6 +1,6 @@
 const POND_GOAL_SECONDS = 3 * 3600;
 const POND_PELLET_SECONDS = 30 * 60;
-const POND_STORAGE_KEY = 'fishyy_study_pond_v2';
+const POND_STORAGE_KEY = (globalThis.FishyyAccount?.prefix||'')+'fishyy_study_pond_v2';
 const POND_STARTERS = ['Koi','Rainbow trout'];
 const POND_PRICE_HOURS = {
   'Bluegill':2,

@@ -84,11 +84,26 @@ Open `index.html` directly or publish it with GitHub Pages. The default **Today*
 
 Each imported block preserves its original subject, topic, and duration. You can freely substitute another topic within the same subject; changing the subject is a separate confirmed override. Focused time is calculated from persisted run segments, excluding pauses, and active timers recover from saved timestamps after refresh.
 
-The Data view provides JSON backup and restore. Spreadsheet contents and study records are never uploaded by the application.
+The Data view provides JSON backup and restore. Importing a spreadsheet happens locally. Signing in and choosing to copy a profile sends the imported plans and study history to the user's private Google Drive app storage.
 
-There is no build step or required server. Push `index.html` to GitHub Pages and it runs as a hash-navigated static app. Google Calendar sync is optional and requires a Google OAuth web client ID.
+There is no build step. Publish the static files together, including `fishyy-account.js`, `calendar-session.js` and `study-pond.js`. Keep the existing HTTPS origin and repository path so returning users can reach their browser data.
 
 Excel import uses the official SheetJS browser build from its CDN. CSV import and all stored plan/timer functionality use browser APIs; Excel import needs connectivity when the external script has not already loaded.
+
+## Account setup and migration
+
+1. In the Google Cloud project for Fishyy, enable the Google Drive API. Configure Google Auth Platform for Google sign-in and the `openid`, `email` and `https://www.googleapis.com/auth/drive.appdata` scopes. While in testing, add the intended test users.
+2. Create or reuse a Web application OAuth client with the site's exact authorized JavaScript origin. Set `FISHYY_CLIENT_ID` in `fishyy-account.js` to the public client ID before publishing. Only the ID belongs in the browser. Keep the same Cloud project on every device. Google's [app data folder](https://developers.google.com/workspace/drive/api/guides/appdata) is specific to both the app and the signed-in account.
+3. First test with a sample profile and a separate browser. Existing users can keep using Fishyy locally without signing in. No existing local profile is automatically uploaded, erased or assigned to an email address.
+
+### Moving an existing profile
+
+1. Start on the browser and site where your history is visible. Pause any timer, open **Data → Export backup**, and keep that file. Choose **Sign in with Google** and check the email address before accepting the first copy.
+2. Check the tasks, timer history, goal and pond. The signed-in profile has separate browser storage. **Sign out** returns to the original local profile. Calendar authorization, pending event deletions and sync configuration stay device-specific.
+3. On another device, use the same Google account and site. Sign-in opens the saved profile. The other device's local history stays separate. If your oldest device was not the first one you signed in on, use **Copy this device to an existing account** from its local profile. This saves a new version without merging the histories. Use **Account versions** to open a prior copy.
+4. **Save to account** before changing devices. Fishyy checks for changes every minute in a visible tab while timers are stopped or paused. Expired access requires **Renew sign-in**. Opening another saved version or signing in again loads changes from other devices. This is versioned saving, not live collaboration. Concurrent saves create separate files. A detected conflict pauses automatic uploads.
+
+Account versions include plans, exams, imports, scores, timers, goals, pond progress and non-Calendar settings. Each snapshot is limited to 5 MB. Previous versions remain in Drive and count toward storage. The picker shows the most recent 30 and earlier device copies. Sign-out leaves device copies available locally for recovery. Use a private browser profile. Signing out or clearing a plan does not delete earlier Drive versions. Keep local backups, especially before changing browsers, removing app access or clearing site storage.
 
 ## Google Calendar two-way sync
 
@@ -102,7 +117,22 @@ To configure Google Cloud:
 4. Add Fishyy's exact HTTPS origin (for example, its GitHub Pages origin) or local development origin to **Authorized JavaScript origins**.
 5. Paste the resulting `*.apps.googleusercontent.com` client ID into Fishyy's Data view.
 
-Google sign-in requires HTTPS or `http://localhost`. OAuth access tokens stay in memory and are never included in backups. With automatic sync enabled and Google connected, Fishyy sends saved edits immediately and checks for Google-side changes every five seconds while the tab is visible. It also checks when you return to the tab or regain your connection. Network delays and Google API errors can extend that interval. Google-initiated push and sync while Fishyy is closed require a backend.
+Google sign-in requires HTTPS or `http://localhost`. With automatic sync enabled, Fishyy sends saved edits immediately and checks Google every five seconds while the tab is visible. It also checks when you return or regain your connection. Closing Fishyy stops sync.
+
+### Remember Calendar on a trusted device
+
+Deploy `calendar-session.js` alongside `index.html`. Under **Data → Google Calendar**, check **Remember on this trusted device**, save settings and connect. If already connected, saving remembers the current session. On GitHub Pages alone, reopening reuses access until Google's token expires, typically in about an hour. Google requires a user gesture for a new [browser token](https://developers.google.com/identity/oauth2/web/guides/use-token-model).
+
+Remembering is optional. Fishyy encrypts the credential with a non-exportable browser key in a separate IndexedDB database excluded from backups. Anyone with access to this browser profile or scripts running on the same origin can still use the session. Only enable it on a private device and trusted origin. Disconnect clears the remembered session and attempts to revoke Google access. Clearing site data also removes local study data, so export a backup first.
+
+### Automatic renewal across days
+
+The optional `calendar-worker.mjs` handles Google's [authorization code flow](https://developers.google.com/identity/oauth2/web/guides/use-code-model). It exchanges codes and renews access without receiving study tasks. The browser receives an encrypted renewal ticket. Treat it like a credential. No database is required on the Worker.
+
+1. Create a Cloudflare Worker using the contents of `calendar-worker.mjs`. Use a dedicated Google web OAuth client. Set its authorized JavaScript origin and authorized redirect URI to the Fishyy page origin, for example `https://mt-kurade.github.io`, without the repository path.
+2. Set Worker variables `APP_ORIGIN` to that exact origin without a trailing slash and `CLIENT_ID` to the same client ID as Fishyy. Add **Worker secrets** `CLIENT_SECRET` from Google Cloud and `SESSION_KEY` containing a new base64-encoded 32-byte random key. Generate the key locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Never put secrets in GitHub, chat, the HTML or browser settings.
+3. Deploy the Worker. Set `CALENDAR_RELAY` at the top of `calendar-session.js` to your Worker's public HTTPS URL and publish the updated browser files. Only use a Worker you control.
+4. In Data, enable remembering, save and connect. If Google only grants temporary access, disconnect and reconnect to grant offline access. External OAuth apps in [Testing](https://developers.google.com/identity/protocols/oauth2#expiration) typically receive seven-day refresh tokens for Calendar. Revocation, expiration or changing the Worker key requires connecting again.
 
 ## Why this exists
 
@@ -110,7 +140,7 @@ Most timers only care about the number currently ticking on the screen. The seco
 
 Fishyy Timer was built to fix that. The point isn't just to time a study session, it's to build up a real, honest record of *when* you study, *what* you study, and *how consistently* you actually show up. Once that record exists, patterns show up on their own: streaks, slumps, the subjects you keep avoiding, the days that quietly disappear. Awareness first, improvement second, you can't fix a habit you can't see.
 
-It's also just a single HTML file. No sign-up, no server, no account to lose. Everything lives in your browser's local storage, which means it's fast, private, and yours.
+The timer works without an account. You can keep your data in your browser or opt in to Google Drive account saves.
 
 ## The timer itself
 
@@ -147,5 +177,5 @@ This is the part that turns "I studied today" into "here's what my studying actu
 ## Worth knowing
 
 - Tags are grouped case-insensitively ("physics" and "Physics" count as the same tag), but not fuzzily, "Chem" and "Chemistry" will still be treated as two different tags. The quick tag chips are the main defense against this; there's no full tag-merging tool yet.
-- Data lives entirely in your browser. Use **Data → Export backup** before clearing browser data or switching devices; there is no cloud sync.
+- Use **Data → Export backup** before clearing browser data or switching devices. Check that your latest account save completed if you use Google Drive.
 - Around a year of history is kept before older entries start rolling off, which is enough for the yearly heatmap to actually mean something without the storage growing forever.
