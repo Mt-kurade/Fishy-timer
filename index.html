@@ -3332,7 +3332,7 @@ const PlanApp = (() => {
   function activeMarkup(t){const sec=focusedSeconds(t),planned=plannedMinutes(t)*60,remaining=Math.max(0,planned-sec);return `<div class="plan-card current-card"><div class="plan-kicker">Current task</div><div class="current-grid"><div><div class="subject-label">${safe(t.current_subject)}</div><div class="task-topic">${safe(t.current_topic)}</div></div><div class="task-timer" data-live-task="${t.id}">${clockLabel(sec)} / ${clockLabel(planned)}<small>${clockLabel(remaining)} planned remaining</small></div></div><div class="plan-actions"><button class="pbtn primary" onclick="PlanApp.pauseTask('${t.id}')">Pause &amp; choose another</button><button class="pbtn" onclick="PlanApp.finishTask('${t.id}')">Finish</button><button class="pbtn" onclick="PlanApp.addWorkedTime('${t.id}')">+ Add worked time</button><button class="pbtn" onclick="PlanApp.correctRecordedTime('${t.id}')">Correct recorded time</button><button class="pbtn" onclick="PlanApp.changeTask('${t.id}')">Change remaining session</button></div></div>`;}
   function dayBlocks(tasks,k,now){
     const start=+keyDate(k),end=+keyDate(addDays(k,1));
-    const planned=[],executed=[];
+    const planned=[],executed=[],runs=[];
     for(const task of tasks){
       if(task.planned_start&&task.date<=k){
         const from=+localDateTime(task.date,task.planned_start);
@@ -3341,30 +3341,37 @@ const PlanApp = (() => {
         until.setMinutes(until.getMinutes()+minutes);
         if(from<end&&until>start&&minutes>0)planned.push({task,from:Math.max(from,start),to:Math.min(+until,end),breaks:[]});
       }
-      const timer=task.timer||{},live=['running','paused'].includes(timer.state);
-      const segments=(timer.segments||[]).filter(s=>s.started_at);
-      const first=segments[0]?.started_at||timer.started_at||task.actual_start||timer.running_since;
-      if(!first)continue;
-      const from=+new Date(first),to=live?now:+new Date(timer.finished_at||task.actual_finish||segments.at(-1)?.ended_at);
-      if(!(from<end&&to>start&&to>=from))continue;
-      const breaks=[];
-      function gap(a,b){
-        a=Math.max(start,a);b=Math.min(end,b);
-        if(b>a)breaks.push([a,b]);
-      }
-      let cursor=from;
+      const timer=task.timer||{};
+      // Match the stopwatch calendar: only an open, running segment grows.
+      // Older backups may have start/stop timestamps without a segment list.
+      const segments=timer.segments?.length?timer.segments:[{
+        started_at:timer.running_since||timer.started_at||task.actual_start,
+        ended_at:timer.state==='running'?null:timer.paused_at||timer.finished_at||task.actual_finish
+      }];
       for(const segment of segments){
-        gap(cursor,+new Date(segment.started_at));
-        cursor=Math.max(cursor,segment.ended_at?+new Date(segment.ended_at):to);
+        if(!segment.started_at)continue;
+        const live=!segment.ended_at&&timer.state==='running';
+        const stop=segment.ended_at||(live?now:timer.paused_at);
+        if(!stop)continue;
+        const from=+new Date(segment.started_at),to=+new Date(stop);
+        if(to-from>=(live?5000:1)&&from<end&&to>start){
+          runs.push({task,from:Math.max(start,from),to:Math.min(end,to)});
+        }
       }
-      if(segments.length)gap(cursor,to);
-      else if(timer.state==='paused'&&timer.paused_at)gap(+new Date(timer.paused_at),to);
-      executed.push({task,from:Math.max(start,from),to:Math.min(end,to),breaks});
+    }
+    // Join consecutive runs only after clipping to this day. A task switch
+    // ends the block, so another task's focus never becomes a striped break.
+    for(const run of runs.sort((a,b)=>a.from-b.from)){
+      const previous=executed.at(-1);
+      if(previous?.task===run.task){
+        if(run.from>previous.to)previous.breaks.push([previous.to,run.from]);
+        previous.to=Math.max(previous.to,run.to);
+      }else executed.push({...run,breaks:[]});
     }
     return {start,end,planned,executed};
   }
 
-  // Give overlapping tasks separate columns, including the minimum clickable height.
+  // Only actual overlaps need columns. Short consecutive runs keep full width.
   function arrangeDayBlocks(blocks){
     let group=[],ends=[];
     function finishGroup(){
@@ -3375,7 +3382,7 @@ const PlanApp = (() => {
       if(ends.every(end=>end<=block.from))finishGroup();
       let column=ends.findIndex(end=>end<=block.from);
       if(column<0)column=ends.length;
-      ends[column]=Math.max(block.to,block.from+15*60000);
+      ends[column]=block.to;
       block.column=column;
       group.push(block);
     }
@@ -3384,21 +3391,20 @@ const PlanApp = (() => {
 
   function renderDayComparison(host,k){
     const now=Date.now(),{start,end,planned,executed}=dayBlocks(state.tasks,k,now);
-    const hour=3600000,px=96/hour,clock=at=>new Date(at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+    const hour=3600000,px=96/hour,clock=fmtWallTime;
     const hours=Array.from({length:Math.ceil((end-start)/hour)},(_,i)=>`<div>${safe(new Date(start+i*hour).toLocaleTimeString('en-US',{hour:'numeric'}).replace(' ','').toLowerCase())}</div>`).join('');
-    const palette=[['#146c65','#c6eee6'],['#475da3','#dce6ff'],['#875398','#efdef7'],['#a25143','#ffdfd6']];
     function lane(blocks){
       arrangeDayBlocks(blocks);
       return blocks.map(({task,from,to,breaks,column,columns})=>{
-        const [ink,fill]=palette[Array.from(String(task.id)).reduce((n,c)=>n+c.charCodeAt(0),0)%palette.length];
+        const {accent:ink,bg:fill}=tagColorFor(String(task.id));
         const name=[task.current_subject,task.current_topic].filter(Boolean).join(' · ');
-        const time=clock(from)+' – '+clock(to);
+        const time=clock(from)+' – '+(blocks===executed&&to===now&&task.timer?.state==='running'?'now':clock(to));
         const rest=breaks.reduce((n,[a,b])=>n+b-a,0);
-        const detail=rest?' · '+minsLabel(rest/60000)+' break':'';
+        const detail=' · '+fmtDuration(to-from-rest)+(rest?' focused · '+fmtDuration(rest)+' break':'');
         const label=[name,time+detail,...breaks.map(([a,b])=>'Break '+clock(a)+' – '+clock(b))].join('\n');
         const stripes=breaks.map(([a,b])=>`<i class="day-break" style="top:${(a-from)*px}px;height:${(b-a)*px}px"></i>`).join('');
-        const height=Math.max(24,(to-from)*px);
-        return `<button class="day-block" data-task="${safe(task.id)}" title="${safe(label)}" aria-label="${safe(label)}" style="--ink:${ink};--fill:${fill};top:${Math.min((from-start)*px,(end-start)*px-height)}px;height:${height-1}px;left:calc(${100*column/columns}% + 2px);width:calc(${100/columns}% - 4px)">${stripes}<span><b>${safe(name)}</b>${height<41?' · '+safe(time):`<small>${safe(time)}</small>${rest?`<small>${safe(minsLabel(rest/60000))} break</small>`:''}`}</span></button>`;
+        const height=Math.max(5,(to-from)*px);
+        return `<button class="day-block" data-task="${safe(task.id)}" title="${safe(label)}" aria-label="${safe(label)}" style="--ink:${ink};--fill:${fill};top:${Math.min((from-start)*px,(end-start)*px-height)}px;height:${height-1}px;left:calc(${100*column/columns}% + 2px);width:calc(${100/columns}% - 4px)">${stripes}<span><b>${safe(name)}</b>${height<41?' · '+safe(time):`<small>${safe(time)}</small>${rest?`<small>${safe(fmtDuration(rest))} break</small>`:''}`}</span></button>`;
       }).join('');
     }
     const current=now>=start&&now<end;
@@ -3407,13 +3413,13 @@ const PlanApp = (() => {
     const scroll=host.dataset.date===k?old?.scrollTop:null;
     const selected=host.contains(document.activeElement)?document.activeElement?.dataset.task:null;
     host.dataset.date=k;
-    host.innerHTML=`<div class="day-scroll" tabindex="0" aria-label="Daily task comparison"><div class="day-head"><div></div><strong>Planned</strong><strong>Executed</strong></div><div class="day-track" style="height:${(end-start)*px}px"><div class="day-hours">${hours}</div><div class="day-lane">${lane(planned)}</div><div class="day-lane">${lane(executed)}</div>${marker}</div></div><div class="day-key"><i></i>Break within a task · Select a block for details. Only timed tasks appear here.</div>`;
+    host.innerHTML=`<div class="day-scroll" tabindex="0" aria-label="Daily task comparison"><div class="day-head"><div></div><strong>Planned</strong><strong>Executed</strong></div><div class="day-track" style="height:${(end-start)*px}px"><div class="day-hours">${hours}</div><div class="day-lane">${lane(planned)}</div><div class="day-lane">${lane(executed)}</div>${marker}</div></div><div class="day-key"><i></i>Stripes show a pause between two runs of the same task. Select a block for timing details.</div>`;
     host.onclick=e=>{
       const button=e.target.closest('.day-block');
       if(button)taskDetails(button.dataset.task,button.title);
     };
     const first=Math.min(planned[0]?.from??Infinity,executed[0]?.from??Infinity);
-    const target=current&&executed.some(b=>b.to===now)?now:isFinite(first)?first:current?now:start+8*hour;
+    const target=current?now:isFinite(first)?first:start+8*hour;
     host.querySelector('.day-scroll').scrollTop=scroll??Math.max(0,(target-start)*px-80);
     if(selected)Array.from(host.querySelectorAll('.day-block')).find(b=>b.dataset.task===selected)?.focus({preventScroll:true});
   }

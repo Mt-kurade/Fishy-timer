@@ -20,11 +20,43 @@ test('resumed segments form one block with an internal break',()=>{
   assert.deepEqual(executed,[{task,from:at('09:05'),to:at('10:05'),breaks:[[at('09:25'),at('09:40')]]}]);
 });
 
-test('a live pause extends through now without changing recorded segments',()=>{
+test('a pause ends at the last stop, even when finished much later',()=>{
   const paused={...task,timer:{...task.timer,state:'paused'}};
   const {executed}=dayBlocks([paused],date,at('10:12'));
-  assert.deepEqual(executed[0].breaks[1],[at('10:05'),at('10:12')]);
+  assert.equal(executed[0].to,at('10:05'));
+  assert.deepEqual(executed[0].breaks,[[at('09:25'),at('09:40')]]);
+  paused.timer.state='finished';
+  paused.timer.finished_at=at('14:00');
+  assert.equal(dayBlocks([paused],date,at('15:00')).executed[0].to,at('10:05'));
   assert.equal(paused.timer.segments.length,2);
+});
+
+test('yesterday’s paused tasks never produce all-day break columns',()=>{
+  const old=Array.from({length:14},()=>({...task,timer:{...task.timer,state:'paused'}}));
+  const tomorrow='2026-01-13',now=Date.parse(tomorrow+'T17:00');
+  assert.deepEqual(dayBlocks(old,tomorrow,now).executed,[]);
+  old[0].timer.state='running';
+  old[0].timer.segments=[...task.timer.segments,{started_at:now-60000}];
+  assert.deepEqual(dayBlocks(old,tomorrow,now).executed,[
+    {task:old[0],from:now-60000,to:now,breaks:[]}
+  ]);
+});
+
+test('switching tasks leaves three full-width runs without a false break',()=>{
+  const other={timer:{segments:[{started_at:at('09:25'),ended_at:at('09:27')}]}};
+  const {executed}=dayBlocks([task,other],date,at('11:00'));
+  arrangeDayBlocks(executed);
+  assert.deepEqual(executed.map(b=>b.task),[task,other,task]);
+  assert.ok(executed.every(b=>b.columns===1&&!b.breaks.length));
+});
+
+test('only a running timer previews an open run after five seconds',()=>{
+  const timer={state:'running',segments:[{started_at:at('09:00')}]};
+  const preview=ms=>dayBlocks([{timer}],date,at('09:00')+ms).executed;
+  assert.equal(preview(4999).length,0);
+  assert.equal(preview(5000)[0].to,at('09:00')+5000);
+  timer.state='paused';
+  assert.equal(preview(6000).length,0);
 });
 
 test('overnight plans and execution are clipped to the displayed day',()=>{
