@@ -372,7 +372,7 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
   87.5% { transform:translate(calc(87.5cqw + 8.5px),calc(-50% - var(--sway) * .707)); }
   100% { transform:translate(calc(100cqw + 24px),calc(-50% - var(--sway))); }
 }
-.pond-moonlight {
+.pond-moonlight,.pond-ripples {
   position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
   image-rendering:pixelated; transition:opacity 2s ease;
 }
@@ -405,7 +405,7 @@ body.moonlit-pond .state.partially-completed { color:#f8d5a5; }
   width:max-content; max-width:94vw; font-size:.85rem; text-align:center;
 }
 #pond-arrange p { font-size:.75rem; color:var(--dim); margin-top:.25rem; }
-@media (prefers-reduced-motion:reduce) { .pond-moonlight { transition:none; } }
+@media (prefers-reduced-motion:reduce) { .pond-moonlight,.pond-ripples { transition:none; } }
 .pond-bubble {
   position:absolute; z-index:2; width:5px; height:5px; border-radius:50%; pointer-events:none;
   border:1px solid #ccf5f1; background:#eaffff38; box-shadow:4px -6px 0 -1px #ecffffc2;

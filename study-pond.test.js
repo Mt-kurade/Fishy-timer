@@ -446,6 +446,47 @@ test('the pond current bends tips in sequence and leaves the roots anchored',()=
   assert.notEqual(sway(15,50,49,1),sway(40,50,49,1));
 });
 
+test('the moon clears the timer badge and moves continuously through midnight',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(fs.readFileSync('pond-scenery.js','utf8'),c);
+  for(const [width,space] of [[390,89],[1080,315]]){
+    const position=hour=>c.pondMoonPosition(width,740,new Date(2026,11,31,hour),'timer',space);
+    for(const hour of [18,21,0,3,6]){
+      const {x,y,r}=position(hour);
+      assert.ok(x-r>0&&x+r<space&&y-r>54);
+    }
+    assert.ok(position(21).x<position(0).x&&position(0).x<position(3).x);
+    assert.ok(position(0).y<position(21).y&&position(0).y<position(3).y);
+    const before=c.pondMoonPosition(width,740,new Date(2026,11,31,23,59),'timer',space);
+    assert.ok(Math.abs(before.x-position(0).x)<=1);
+  }
+});
+
+test('underwater waves cross the moon, refract its edge and follow it across the pond',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(fs.readFileSync('pond-scenery.js','utf8'),c);
+  const moon={width:21,height:21,data:new Uint8ClampedArray(21*21*4)};
+  for(let y=0;y<21;y++)for(let x=0;x<21;x++){
+    if((x-10)**2+(y-10)**2<=100)moon.data.set([230,230,230,255],(y*21+x)*4);
+  }
+  function frame(x,time) {
+    const image={width:64,height:44,data:new Uint8ClampedArray(64*44*4)};
+    c.drawMoonRipples(image,moon,x,22,10,time);
+    const inside=[],edge=[];
+    for(let j=-13;j<=13;j++)for(let i=-13;i<=13;i++){
+      const at=((22+j)*64+x+i)*4;
+      if(i*i+j*j<49)inside.push(image.data[at]);
+      else edge.push(image.data[at+3]===255);
+    }
+    return {inside,edge};
+  }
+  const first=frame(20,0),later=frame(20,2);
+  assert.ok(Math.min(...first.inside)>0);
+  assert.notDeepEqual(first.inside,later.inside);
+  assert.notDeepEqual(first.edge,later.edge);
+  assert.deepEqual(frame(44,0),first);
+});
+
 test('moonlight follows local time with gradual dusk and dawn',()=>{
   const c=vm.createContext({});
   vm.runInContext(fs.readFileSync('pond-scenery.js','utf8'),c);

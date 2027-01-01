@@ -242,6 +242,113 @@ function pondNightLevel(date) {
   return Math.min(1,Math.max(0,(minutes-18*60)/90,(7*60-minutes)/90));
 }
 
+// Use the visible water, leaving room for navigation and the first planner card.
+// Treat 18:00 through 07:00 as one continuous arc across local midnight.
+function pondMoonPosition(width,height,now,layout,timerSpace=width*.3) {
+  const hour=now.getHours()+now.getMinutes()/60;
+  const progress=Math.min(1,Math.max(0,((hour<12?hour+24:hour)-18)/13));
+  const elevation=Math.sin(Math.PI*progress);
+  const compact=layout==='bowl';
+  const planner=layout==='planner';
+  const top=compact?0:54;
+  const space=Math.max(1,height-top);
+  const radius=Math.min(width*.048,space*.065,compact?13:planner?(width<600?13:18):30);
+  const clearance=Math.min(space/2,radius+(compact?4:planner?6:14));
+  const travel=Math.min(space/2,planner?3:space*.10);
+  const y=top+clearance+travel*(1-elevation);
+  const x=layout==='timer'
+    ? radius+10+Math.max(0,timerSpace-2*radius-24)*(.24+.7*progress)
+    : width*(planner ? .19+.61*progress : .12+.16*progress);
+  return {x:Math.round(x),y:Math.round(y),r:Math.max(1,Math.round(radius))};
+}
+
+function drawPondMoon(ctx,x,y,r) {
+  // Project the illuminated hemisphere onto the pixel grid. The irregular
+  // darker plains stay in the same places as the moon moves across the sky.
+  const plains=[
+    [-.43,-.27,.34,.32],[-.66,.04,.17,.26],[-.17,-.47,.20,.17],
+    [.19,-.32,.19,.18],[.39,-.09,.21,.16],[.67,-.32,.12,.11],
+    [.55,.15,.15,.15],[-.29,.21,.23,.12],[-.12,.09,.11,.09]
+  ];
+  for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
+    const u=i/(r+.25),v=j/(r+.25),d=u*u+v*v;
+    if(d>1)continue;
+    const z=Math.sqrt(1-d);
+    const light=Math.max(0,.92*z-.34*u-.18*v);
+    const grain=Math.sin(i*17.1+j*33.7)*Math.cos(j*16.2-i*3.2);
+    const maria=plains.some(([a,b,rx,ry])=>((u-a)/rx)**2+((v-b)/ry)**2<1+.35*grain);
+    const crater=Math.hypot(u+.14,v-.57);
+    const shade=Math.round(158+96*Math.sqrt(light)+grain*7-(maria?34:0)
+      +(crater<.055?19:crater<.11?-16:0));
+    ctx.fillStyle=`rgb(${shade},${shade+4},${shade+(maria?10:-6)})`;
+    ctx.fillRect(x+i,y+j,1,1);
+  }
+}
+
+const pondRippleFrames=new WeakMap();
+
+// The water surface is between the viewer and the moon. Sample the lunar
+// texture through the same moving waves that scatter its light.
+const pondWaveNoise=(()=>{
+  let seed=371;
+  return Float32Array.from({length:256*256},()=>{
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed/2147483648-1;
+  });
+})();
+function pondWave(x,y) {
+  const i=Math.floor(x),j=Math.floor(y);
+  const a=i&255,b=(i+1)&255,c=(j&255)<<8,d=((j+1)&255)<<8;
+  let u=x-i,v=y-j;
+  u=u*u*(3-2*u);
+  v=v*v*(3-2*v);
+  const n=pondWaveNoise;
+  return (n[c+a]*(1-u)+n[c+b]*u)*(1-v)+(n[d+a]*(1-u)+n[d+b]*u)*v;
+}
+
+function drawMoonRipples(frame,moon,x,y,r,time) {
+  const pixels=frame.data;
+  const w=frame.width,h=frame.height;
+  const t=time*.42;
+  for(let row=0;row<h;row++){
+    const v=(row-y)/r;
+    for(let col=0;col<w;col++){
+      const u=(col-x)/r;
+      const i=(row*w+col)*4;
+      // Curved wave fronts seen from below, crossed by a finer drifting swell.
+      const z=v+.052*u*u;
+      const swell=pondWave(u*.84+t*.46,z*1.65-t);
+      const drift=pondWave(u*1.7-t*.71,z*4.8+swell*1.35+t*.64);
+      const chop=pondWave(u*4.6+t,z*10+drift*1.6-t*.8);
+      const small=pondWave(u*11-t,z*18+chop+t);
+      const slope=.60*swell+.46*drift+.27*chop+.13*small;
+      const strength=.08+Math.min(.18,Math.max(0,v)*.085);
+      const sx=Math.round(r*(1+u+strength*(drift+.28*chop)));
+      const sy=Math.round(r*(1+v+strength*slope*1.7));
+      const source=(sy*moon.width+sx)*4;
+      const glint=Math.max(0,1-Math.abs(slope-.24)*5);
+      const trough=Math.max(0,Math.min(1,(-slope-.06)*2.7));
+      if(sx>=0 && sy>=0 && sx<moon.width && sy<moon.height && moon.data[source+3]){
+        const transmission=1-.34*trough+.16*glint;
+        pixels[i]=moon.data[source]*transmission;
+        pixels[i+1]=moon.data[source+1]*transmission+8*trough;
+        pixels[i+2]=moon.data[source+2]*transmission+28*trough;
+        pixels[i+3]=255;
+      }else{
+        const distance=u*u+v*v;
+        const light=1/(1+distance*.23);
+        const fade=Math.max(0,1-distance/100)*Math.max(0,1-v*v/49);
+        const highlight=glint*glint*(.55+.45*small)+Math.max(0,slope)*.38;
+        const bright=highlight>trough;
+        pixels[i]=bright?137+light*105:2;
+        pixels[i+1]=bright?201+light*54:20;
+        pixels[i+2]=bright?255:45;
+        pixels[i+3]=fade*(bright?highlight*(39+235*light):trough*(66+77*light));
+      }
+    }
+  }
+}
+
 function updatePondLight(water,now=new Date()) {
   const level=pondNightLevel(now);
   let sky=water.querySelector('.pond-moonlight');
@@ -251,67 +358,89 @@ function updatePondLight(water,now=new Date()) {
     sky=water.ownerDocument.createElement('canvas');
     sky.className='pond-moonlight';
     water.querySelector('.pond-under-art').after(sky);
+    const ripples=water.ownerDocument.createElement('canvas');
+    ripples.className='pond-ripples';
+    sky.after(ripples);
   }
   sky.style.opacity=level;
+  const ripples=water.querySelector('.pond-ripples');
+  ripples.style.opacity=level;
   water.classList.toggle('moonlit',level>=.45);
   if (!level || !water.clientWidth || !water.clientHeight) return;
-  const scale=water.clientWidth<600?2:3;
+  const main=water.closest('#pond-background');
+  const layout=!main?'bowl':document.body.matches('.plan-mode,.stats-view')?'planner':'timer';
+  const scale=water.clientWidth<600?1:1.5;
   const w=Math.round(water.clientWidth/scale),h=Math.round(water.clientHeight/scale);
-  if (sky.width===w && sky.height===h && sky.dataset.painted) return;
+  const timerSpace=layout==='timer'?document.getElementById('streak-chip')?.getBoundingClientRect().left:undefined;
+  const moon=pondMoonPosition(water.clientWidth,water.clientHeight,now,layout,timerSpace);
+  const x=Math.round(moon.x/scale),y=Math.round(moon.y/scale),r=Math.max(1,Math.round(moon.r/scale));
+  const frame=[w,h,x,y,r].join('/');
+  if (sky.dataset.painted===frame) return;
   sky.width=w; sky.height=h;
   const ctx=sky.getContext('2d');
   if (!ctx) return;
-  sky.dataset.painted='true';
-  const x=Math.min(Math.round(w*.15),36),y=Math.min(Math.round(h*.31),water.closest('#pond-background')?40:18);
-  const r=Math.max(5,Math.min(10,Math.floor(w/24),Math.floor(h/12)));
+  sky.dataset.painted=frame;
   const wash=ctx.createLinearGradient(0,0,0,h);
   wash.addColorStop(0,'#080f35f2');
   wash.addColorStop(.38,'#10204cdb');
   wash.addColorStop(1,'#020e2bce');
   ctx.fillStyle=wash;
   ctx.fillRect(0,0,w,h);
-  const halo=ctx.createRadialGradient(x,y,r*.6,x,y,r*6);
-  halo.addColorStop(0,'#ceefffa6');
-  halo.addColorStop(.34,'#7ec5ff54');
+  const halo=ctx.createRadialGradient(x,y,r*.85,x,y,r*6);
+  halo.addColorStop(0,'#e3f5ffb0');
+  halo.addColorStop(.09,'#b5dbff60');
+  halo.addColorStop(.38,'#73baff29');
   halo.addColorStop(1,'#4589fa00');
   ctx.fillStyle=halo;
   ctx.fillRect(0,0,w,h);
-  // Keep the stars and ripples stable across repaints.
-  let seed=763;
-  const random=n=>Math.floor(((seed=Math.imul(seed,16807)>>>0)/4294967296)*n);
-  for (let i=0;i<w/4;i++) {
-    const a=random(w),b=random(h*.52);
-    ctx.fillStyle=i%4?'#a4ddff68':'#fff8d8bb';
-    ctx.fillRect(a,b,1,1);
-    if (i%13===0) {
-      ctx.fillStyle='#aed5ff77';
-      ctx.fillRect(a-1,b,3,1);
-      ctx.fillRect(a,b-1,1,3);
+  // Soft fans of light spread down into the pond below the rippling surface.
+  ctx.save();
+  ctx.translate(x,y);
+  for(const [angle,width,alpha] of [[-.59,.12,.07],[-.39,.065,.13],[-.25,.18,.09],
+      [-.08,.06,.10],[.11,.13,.12],[.32,.09,.10],[.55,.2,.065]]){
+    ctx.save();
+    ctx.rotate(angle);
+    const length=Math.min(h,r*19);
+    const beam=ctx.createLinearGradient(0,0,0,length);
+    beam.addColorStop(0,'rgba(171,227,255,'+alpha+')');
+    beam.addColorStop(1,'rgba(83,177,255,0)');
+    ctx.fillStyle=beam;
+    for(let k=1;k<=5;k++){
+      ctx.globalAlpha=.2;
+      ctx.beginPath();
+      ctx.moveTo(-r*.3,0);
+      ctx.lineTo(-length*width*k/5,length);
+      ctx.lineTo(length*width*k/5,length);
+      ctx.lineTo(r*.3,0);
+      ctx.fill();
     }
+    ctx.restore();
   }
-  for (let row=-r;row<=r;row++) {
-    const span=Math.round(Math.sqrt(r*r-row*row));
-    ctx.fillStyle=row<r*.5?'#fff9dc':'#ffecbe';
-    ctx.fillRect(x-span,y+row,span*2+1,1);
-  }
-  ctx.fillStyle='#efdeb4';
-  for (const [dx,dy,size] of [[-.6,-.2,2],[-.4,.25,3],[.2,-.6,2],[.4,.4,1]]) {
-    ctx.fillRect(x+Math.round(dx*r),y+Math.round(dy*r),size,size);
-  }
-  for (let i=0;i<h-y-r-1;i++) {
-    const row=y+r+2+i;
-    const opacity=1-i/(h-y-r);
-    ctx.globalAlpha=opacity;
-    for (const [offset,slope,width] of [[-r,-.08,4],[-2,.13,9],[r,.38,3]]) {
-      ctx.fillStyle='#9ae4ff24';
-      ctx.fillRect(x+offset+Math.round(slope*i),row,width+Math.floor(i/11),1);
-    }
-    if (i%3===0) {
-      ctx.fillStyle=i<r*2?'#f8f7cfba':'#82e1ff63';
-      ctx.fillRect(x-r+random(r*2)+Math.round(i*.12),row,2+random(r),1);
-    }
-  }
-  ctx.globalAlpha=1;
+  ctx.restore();
+
+  // Only animate the patch around the moon. Cache its unbroken disc once.
+  const disc=water.ownerDocument.createElement('canvas');
+  disc.width=disc.height=2*r+1;
+  const lunar=disc.getContext('2d');
+  drawPondMoon(lunar,r,r,r);
+  const moonPixels=lunar.getImageData(0,0,disc.width,disc.height);
+  const left=Math.max(0,x-10*r),top=Math.max(0,y-7*r);
+  ripples.width=Math.min(w,x+10*r)-left;
+  ripples.height=Math.min(h,y+7*r)-top;
+  ripples.style.left=100*left/w+'%';
+  ripples.style.top=100*top/h+'%';
+  ripples.style.width=100*ripples.width/w+'%';
+  ripples.style.height=100*ripples.height/h+'%';
+  const rippleContext=ripples.getContext('2d');
+  const image=rippleContext.createImageData(ripples.width,ripples.height);
+  const paint=seconds=>{
+    if(ripples.style.opacity==='0')return;
+    drawMoonRipples(image,moonPixels,x-left,y-top,r,seconds);
+    rippleContext.putImageData(image,0,0);
+  };
+  pondRippleFrames.set(water,paint);
+  const win=water.ownerDocument.defaultView;
+  paint(win.matchMedia('(prefers-reduced-motion: reduce)').matches?0:win.performance.now()/1000);
 }
 
 function pondHabitat(species) {
@@ -351,13 +480,17 @@ function watchPondLife(water) {
   const reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)');
   const canvas=water.querySelector('.pond-under-art');
   let currentTimer;
+  function paintWater(seconds) {
+    pondCurrentFrames.get(canvas)?.(seconds);
+    pondRippleFrames.get(water)?.(seconds??0);
+  }
   function syncCurrent() {
     win.clearInterval(currentTimer);
     if (reducedMotion.matches) {
-      pondCurrentFrames.get(canvas)?.(null);
+      paintWater(null);
     } else if (!water.ownerDocument.hidden) {
       // Twelve frames per second matches the stepped pixel animation.
-      currentTimer=win.setInterval(()=>pondCurrentFrames.get(canvas)?.(win.performance.now()/1000),1000/12);
+      currentTimer=win.setInterval(()=>paintWater(win.performance.now()/1000),1000/12);
     }
   }
   reducedMotion.addEventListener('change',syncCurrent);
