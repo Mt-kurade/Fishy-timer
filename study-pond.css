@@ -23,8 +23,20 @@
 }
 .pond-shop-catalogue { list-style: none; display: grid; grid-template-columns: repeat(auto-fit,minmax(104px,1fr)); gap: .4rem; }
 .pond-shop-catalogue li {
+  position:relative;
   display: grid; justify-items: center; grid-template-rows: 40px 1fr auto; align-items: center; gap: .25rem;
   padding: .35rem; border: 1px solid var(--b1); background: var(--s2); text-align: center;
+}
+.pond-count {
+  position:absolute; right:.2rem; top:.2rem; padding:.08rem .2rem;
+  background:var(--modal); color:var(--acc); font-size:.7rem; font-weight:bold;
+  border:1px solid var(--b1); border-radius:.25rem; font-variant-numeric:tabular-nums;
+}
+.pond-position-controls { display:flex; gap:.2rem; align-items:center; flex-wrap:wrap; justify-content:center; }
+.pond-position-controls:has(button[hidden]) { display:none; }
+.pond-position-controls select {
+  width:auto; padding:.25rem .1rem; font:inherit; font-size:.72rem;
+  color:var(--text); background:var(--modal); border:1px solid var(--b2);
 }
 .pond-shop-catalogue canvas { width: 58px; height: 40px; image-rendering: pixelated; }
 #study-pond .pond-controls { padding: .3rem 0; gap: .34rem; }
@@ -324,11 +336,9 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 
 .pond-habitat { container-type:size; }
 .pond-showcase { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
-#pond-background .pond-life-fish,.pond-showcase .pond-life-fish {
-  width:clamp(14px,calc(var(--fish-size) * .16cqw),calc(var(--fish-size) * 1px));
-  height:auto;
-  aspect-ratio:58 / 40;
-}
+/* Integer multiples of the shared 29 × 20 grid keep every pixel square. */
+#pond-background .pond-life-fish { width:58px; height:40px; }
+.pond-showcase .pond-life-fish { width:29px; height:20px; }
 .pond-showcase .pond-under-art { object-fit:fill; }
 :is(#pip-body,#bowl-root) .clock { text-shadow:0 1px #e5faff,0 0 12px #ddf9f4; }
 :is(#pip-body,#bowl-root) .bb:not(.bp) { background:#eafafaad; }
@@ -339,10 +349,13 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 .pond-fish-body { display:block; position:relative; width:100%; height:100%; }
 .pond-life-fish[data-direction="left"] { animation-direction:reverse; }
 .pond-life-fish[data-direction="left"] .pond-fish-body { scale:-1 1; }
-.pond-life-fish[data-habitat="shell"] {
-  left:var(--home-x);
-  animation:pond-shell-drift var(--swim-time) var(--swim-delay) ease-in-out infinite;
+.pond-fish.pond-life-fish[data-habitat="shell"] {
+  left:clamp(32px,var(--placed-x,var(--home-x)),100% - 32px);
+  top:clamp(24px,var(--placed-y,var(--home-y)),100% - 24px);
+  transform:translate(-50%,-50%);
+  animation:none;
 }
+.pond-life-fish[data-habitat="shell"]::after { content:none; }
 .pond-fish.pond-life-fish .fish-sprite { scale:1; }
 .pond-fish.pond-life-fish.pond-feeding { animation-play-state:paused; }
 .pond-showcase .pond-life-fish::after { content:none; }
@@ -358,10 +371,40 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
   87.5% { transform:translate(calc(87.5cqw + 8.5px),calc(-50% - var(--sway) * .707)); }
   100% { transform:translate(calc(100cqw + 24px),calc(-50% - var(--sway))); }
 }
-@keyframes pond-shell-drift {
-  0%,100% { transform:translate(calc(-50% - 2px),-50%); }
-  50% { transform:translate(calc(-50% + 2px),calc(-50% - var(--sway))); }
+.pond-moonlight {
+  position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+  image-rendering:pixelated; transition:opacity 2s ease;
 }
+.moonlit .pond-life-fish { filter:drop-shadow(0 2px 5px #81bfff55); }
+:is(#pip-body,#bowl-root):has(.moonlit) .clock { color:#effaff; text-shadow:0 1px 5px #101e37; }
+.moonlit .pond-life-fish[data-species="Lantern angler"] { filter:drop-shadow(0 0 6px #7affd9); }
+body.moonlit-pond:not([data-pond-condition="abandoned"]) {
+  --bg:#101e37; --s1:#172b47; --s2:#1e3858; --modal:#12253e; --field:#112239;
+  --text:#eef6ff; --acc:#a9e6ed; --acc2:#26566b; --dim:#c3d5e8; --dim2:#aec5df;
+  --b1:#34526c; --b2:#587998; --red:#ff9ea4; color-scheme:dark;
+}
+body.moonlit-pond :is(.btn.main,.pbtn.primary,.pond-feed):hover:not(:disabled) { color:#112239; }
+body.moonlit-pond .state.completed { color:#a7ebd3; }
+body.moonlit-pond .state.partially-completed { color:#f8d5a5; }
+#pond-arrange {
+  position:fixed; inset:0; margin:0; width:100vw; height:100dvh;
+  max-width:none; max-height:none; border:none; overflow:hidden;
+  color:var(--text); background:var(--bg);
+}
+#pond-arrange #pond-background { pointer-events:auto; touch-action:none; cursor:crosshair; user-select:none; }
+#pond-arrange .pond-school .pond-fish { pointer-events:none; }
+#pond-arrange .pond-school .pond-selected {
+  z-index:5; cursor:grab; pointer-events:auto; outline:2px dashed #fff6c3;
+  outline-offset:5px; border-radius:35%; filter:drop-shadow(0 0 6px #fff3b8);
+}
+#pond-arrange form {
+  position:absolute; top:1rem; left:50%; transform:translateX(-50%); z-index:2;
+  display:flex; flex-wrap:wrap; justify-content:center; gap:.6rem; align-items:center;
+  background:var(--modal); padding:.8rem; border:1px solid var(--b2);
+  width:max-content; max-width:94vw; font-size:.85rem; text-align:center;
+}
+#pond-arrange p { font-size:.75rem; color:var(--dim); margin-top:.25rem; }
+@media (prefers-reduced-motion:reduce) { .pond-moonlight { transition:none; } }
 .pond-bubble {
   position:absolute; z-index:2; width:5px; height:5px; border-radius:50%; pointer-events:none;
   border:1px solid #ccf5f1; background:#eaffff38; box-shadow:4px -6px 0 -1px #ecffffc2;

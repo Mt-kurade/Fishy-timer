@@ -2,6 +2,14 @@
 
 A local-first study timer and plan-execution dashboard that remembers what you did.
 
+## Fish shop and pond
+
+Unused study hours carry forward at local midnight. Buying a creature reduces your balance without changing your study records. The three-hour pond goal and food still reset daily. Banked hours survive a missed goal, and an excuse pass protects the pond without adding hours. Previously expired balances cannot be reconstructed from older saves.
+
+Buy any species repeatedly at its listed price. Each pond starts with one free koi and rainbow trout. Additional koi and trout cost two hours each. The badge on each shop tile shows how many you own.
+
+Open **Fish shop** and choose **Place** on an owned snail, sea urchin, sea star, clam or barnacles. If you have several, select a copy by number. Drag the creature, tap a spot or use the arrow keys, then choose **Save position**. Positions are stored with the pond. Moonlight fades in between 6 and 7:30 p.m. and out between 5:30 and 7 a.m. using the device's local clock.
+
 ### Prompt to edit the style of the spreadsheet to one that matches the requirements of the app: 
 - Plug the original calendar into a llm and covert. Ensure the content is not changing, simply the presentation. 
 

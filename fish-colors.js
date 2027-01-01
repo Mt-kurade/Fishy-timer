@@ -289,43 +289,375 @@ const fishSpriteShapes = [
       '............dd'
     ]
   },
-  {name:'Octopus', atlas:[58,90,358,325]},
-  {name:'Lobster', atlas:[461,115,423,293], bed:5},
-  {name:'Hermit crab', atlas:[937,114,359,298], bed:6},
-  {name:'Clam', atlas:[1368,126,337,283], bed:7},
-  {name:'Barnacles', atlas:[58,527,351,288], bed:8},
-  {name:'Nudibranch', atlas:[457,536,395,261], bed:9},
-  {name:'Cuttlefish', atlas:[901,561,418,239]},
-  {name:'Betta', image:'betta.png', atlas:[228,156,1041,761]},
-  {name:'Neon tetra', image:'neon-tetra.png', atlas:[252,276,985,477]},
-  {name:'Pea puffer', image:'pea-puffer.png', atlas:[280,184,825,665]},
-  {name:'Seahorse', image:'seahorse.png', atlas:[476,112,565,837]},
-  {name:'Longnose gar', image:'longnose-gar.png', atlas:[84,340,1357,389]}
+  // All inhabitants use the same 25 × 16 drawing area plus a two-pixel rim.
+  {
+    name:'Octopus',base:'#cf88ae',mark:'#f6aea1',face:[15,6],
+    rows:[
+      '.........ddddd',
+      '.......dmlllllmd',
+      '......dmlhhllmmmd',
+      '.....dmlhllmmmaamd',
+      '.....dlhlmmammmmmd',
+      '.....dmlmmmmmmmllld',
+      '.....dsmmmmmmmllhhd',
+      '......dsmmmmllllhhd',
+      '...dd..dssmmllllld...dd',
+      '..dlad.dsmammmammd..dld',
+      '..dmlmmmsmsmmmsmmlmmlsd',
+      '...dssmsmlsmlmmssmsssd',
+      '....dmdsmlsmlsmlsdmmd',
+      '..ddlmdmmdsmmdsmmddmld',
+      '..dssdssd.dmmldssd.ssd',
+      '..........dssd'
+    ]
+  },
+  {
+    name:'Lobster',base:'#d87662',mark:'#fdaf68',face:[15,8],bed:5,
+    rows:[
+      '...................ddddd',
+      '..............dddddaaald',
+      '............da....daadd',
+      '...........da...ddmmaadd',
+      '....dd....da...dmmdsssd',
+      'dd.dlad.ddddd.dmd',
+      'daldmmdmammamddd....ddd',
+      '.dammamammammmmld..dmald',
+      '..dssmsmsmsmmllhhd.dammd',
+      '.damddssmsmmllllldmmsdd',
+      'dald..d.dsssmsmsmd.dmaad',
+      'dd...dm.dmadm.dmd..dsssd',
+      '.....d..d..d..d'
+    ]
+  },
+  {
+    name:'Hermit crab',base:'#bd826b',mark:'#ef8261',face:[16,9],bed:6,
+    rows:[
+      '.......dddd',
+      '.....dmllhld',
+      '....dlhhllmmd',
+      '...dlldddmlmmd',
+      '...dldllmdmlmmd',
+      '..dmlmdmdmmlmmd',
+      '..dmlmddmmlmsmd.dd..dd',
+      '..dsmlmmlmmsdmldld.dad',
+      '...dsmlmmssdaallllddaad',
+      '..dadsssssdaaallhhdadd',
+      '..daadddddaaaalllldad',
+      '...dsaaaadmsaasaaasd',
+      '....daddaddad.dad.dad',
+      '....dd..d..d...d...d'
+    ]
+  },
+  {
+    name:'Clam',base:'#ae93cb',mark:'#ffcbac',face:[13,9],bed:7,fixed:true,
+    rows:[
+      '..........ddd',
+      '......ddddlhldddd',
+      '....ddlhldllldlhldd',
+      '...dlldlldmlmdlldlld',
+      '..dlmlsmlsmlmslmslmld',
+      '..dsmmmsmsmmmsmsmmmsd',
+      '...dsssmdssmssdmsssd',
+      '....ddddddlhldddddd',
+      '...daaaalhhhhhlaaaad',
+      '..daalllhhhhhhhllaaad',
+      '..dmlllllhhhhhllllmmd',
+      '...dmsmmlllllllmmsmd',
+      '....dssmsmmsmmsmssd',
+      '......ddsssssssdd',
+      '........ddddddd'
+    ]
+  },
+  {
+    name:'Barnacles',base:'#80aaa9',mark:'#efd7a4',face:[13,9],bed:8,fixed:true,
+    rows:[
+      '..........dddddd',
+      '.........dahhhhad',
+      '.........dhddsshd',
+      '....ddd..daaaaaad',
+      '...dahad.dlmlmllld',
+      '...dhshddmlmsmllld.ddd',
+      '...daaadmlmlsmmllldahad',
+      '..dlmlmdlmmlsmlhhldhshd',
+      '..dmlsmdlmmlmllhhldaaad',
+      '..dsmsdmlmsmmllhhlmllmd',
+      '.dmsmmdmlmsmlllhhlmsmmd',
+      '.dssmsmmsmssmmlllmsmssd',
+      '..ddsssssssssssssssssdd'
+    ]
+  },
+  {
+    name:'Nudibranch',base:'#b999db',mark:'#ffb858',face:[17,9],bed:9,
+    rows:[
+      '...............ad...ad',
+      '..............dad..dad',
+      '......a..a....dld..dld',
+      '....adldald..dmlmddmld',
+      '...dldlldldddllhaaaald',
+      '....damllhaaaammmmlmmd',
+      '...dammaaamammamamlllld',
+      '..dammammmmmmmmmmllhhhd',
+      '.dammmsmmmmmmmmmllhhhhd',
+      '..dssmsmmmmmmlmlllhhhld',
+      '...dsssmmlhlllllllhhld',
+      '.....ddssssmmmmmmmssd'
+    ]
+  },
+  {
+    name:'Cuttlefish',base:'#72bcb5',mark:'#e89669',face:[14,7],
+    rows:[
+      '.......ddddddd',
+      '....dddlhlhlhldd',
+      '..ddlhlmmsmsmmlld',
+      '.dlmmamasmamaammld',
+      'dlmmasmamamammmlmmd...dd',
+      'dmmsmamamamaammmllmd.dld',
+      'dsmamamsmmmmmmlhhhlmmlmd',
+      '.dsmmsmmmmmmmllhhhldssd',
+      '..dssmmmmmlllllhhhlmmlld',
+      '...dmsmlllllhllllmdsssd',
+      '....dllhllhllmlmmmlld',
+      '.....ddmmdmmdssd.dsmld',
+      '.................dssd'
+    ]
+  },
+  {
+    name:'Betta',base:'#5187bc',mark:'#e87383',face:[18,7],
+    rows:[
+      '..ddd......dddddd',
+      '.dlmlmd..ddlalmlldd',
+      'dlmamlmd.dmaammsmmd',
+      'dlammasmdmammssmmmd',
+      'dmamsmmsmssmlhlllmmd',
+      '.dmsmsmssmllmmmmmmlld',
+      'dlammmmsmmmmmmlammlhld',
+      'dmsmsmssmsmmllmllllhhd',
+      'dlalmmmsmssmmmllhhhhld',
+      '.dmmsmmsmasmammllmmd',
+      'dlmamsmdaammsamasmd',
+      'dmamsmdmamsmamsmldmd',
+      '.dmmdsmamsmmamsmd.dm',
+      '..dddmammmamsmmd..d',
+      '....dmmddmammdd',
+      '....dd...dddd'
+    ]
+  },
+  {
+    name:'Neon tetra',base:'#5278a9',mark:'#eb5e70',face:[18,7],
+    rows:[
+      '...........ddd',
+      '..dd......dmmd',
+      '..dmdd..ddmssmddddd',
+      '..dsmmddmmmmmmmmmmlld',
+      '...dsmlllllllllllhhhld',
+      '....dshhhhhhhhhhhllhhd',
+      '...dsmaaaaaaaaamlllhhd',
+      '..dmmdaaaaaaaalllhhld',
+      '..dsd.ddaaaaallllldd',
+      '..dd....ddssssddmd',
+      '..........dmd...d'
+    ]
+  },
+  {
+    name:'Pea puffer',base:'#cab953',mark:'#646841',face:[16,6],
+    rows:[
+      '..........dddddd',
+      '........dmmlaalmdd',
+      '.......dlahhhlllmmd',
+      '......dmlallmmmaammd',
+      'dd...dammmaammmammlld',
+      'dld.dmaammmmammmmllhld',
+      'dmldmmmmmaaammmlllhhhd',
+      'dsmsmmmmammmllmlhhhhhd',
+      'dmldmsmaammllmllhhhhld',
+      'dld.dsmammllllhhhhhld',
+      'dd...dsmlllhhhhhhhld',
+      '......dsmmlllllllld',
+      '.......ddssmmmmmdd',
+      '.........dmddddd',
+      '.........dd'
+    ]
+  },
+  {
+    name:'Seahorse',base:'#e3ab57',mark:'#de744e',face:[14,4],
+    rows:[
+      '.........d.d.dd',
+      '........dmdmdlmd',
+      '........damllhlmd',
+      '.......dmmamllhlmd',
+      '.......dmsmmlllllmdddd',
+      '.......dmmmlldlllllhhd',
+      '......ddamlld.ddddddd',
+      '.....dlmsamld',
+      '.....dlsmmlhhd',
+      '......dsamlhhd',
+      '.......dsmlhld',
+      '....dddddsmld',
+      '...dmlmmdsmd',
+      '...dlddmdmd',
+      '...dmmsmmd',
+      '....ddddd'
+    ]
+  },
+  {
+    name:'Longnose gar',base:'#82a689',mark:'#506a5d',face:[13,6],
+    rows:[
+      '....ddd',
+      'dd.dmmmd',
+      'dlddsssdddddddd',
+      'dmmmmmamamaammmd',
+      '.dsmaammmmmlllmld',
+      '..dmmmmlmlmlmlllldddddddd',
+      '.dssmmmllllllhhhhhhhhhhhd',
+      'dmmdsmmlllllhlllmmmmmmmd',
+      'dld.dssmdssssddd',
+      'dd..dmd..dmmmd',
+      '....dd....ddd'
+    ]
+  },
+  {
+    name:'Clownfish',base:'#f18b4d',mark:'#fff2d9',face:[18,7],
+    rows:[
+      '..........ddddd',
+      '........ddlllaadd',
+      '......ddmmmsdaamddd',
+      'dd...dmmmlldaadmmlld',
+      'dld.dadmmlldaadmlhlld',
+      'dmmdsadmmmdammdmlllld',
+      'dmmdsadmmdaaaadmmllhld',
+      '.dmsaadmmdaaaadmmllhhd',
+      'dmmdsadmmmdammdmllhhhd',
+      'dmmdsadmmmldaadllhhld',
+      'dld.dadsmmldaadllhld',
+      'dd...ddsssmdaalmmd',
+      '.......dmmddsssdd',
+      '........dd..dmd'
+    ]
+  },
+  {
+    name:'Blue tang',base:'#5288d7',mark:'#ffd864',face:[18,7],
+    rows:[
+      '.........ddddddd',
+      '.......ddmlllllmdd',
+      '......dmlhhllmmmmd',
+      'dd...dmllmddddddmmd',
+      'dad.dmlmddmmmmmmddld',
+      'daaddmmddmlmmmmlmlmld',
+      '.daadmddmmdddddddllhld',
+      '..daaddmddmmmmmmlllhhd',
+      '.daadmdmmlmlaaamllhhhd',
+      'daaddmmmlmmmaamlllhhld',
+      'dad.dsmmlmmmmlllllhld',
+      'dd...dssmmlllllllmdd',
+      '......dsssmmmmmmmd',
+      '........ddddssddd'
+    ]
+  },
+  {
+    name:'Manta ray',base:'#6685ab',mark:'#a3e5df',face:[17,7],
+    rows:[
+      '......dd',
+      '......dmd',
+      '.......dldd',
+      '.......dmamdd',
+      '........dmlmmd....dddd',
+      'd......ddmaammmdddmlld',
+      '.ddddddmmmmmmmmllllmd',
+      '...ssmmmmmammalllhhhld',
+      '......ddmsmmmmlllhhhld',
+      '.......dmsmalllllhhmmd',
+      '......dmsmlllddddddllld',
+      '.....dmsmald......dddd',
+      '....dmsmld',
+      '...dmsld',
+      '...dld',
+      '...dd'
+    ]
+  },
+  {
+    name:'Lantern angler',base:'#7a77ae',mark:'#a3ffdf',face:[15,9],
+    rows:[
+      '.............ddddd',
+      '............dm...dm',
+      '............d...daad',
+      '...........dm...dahd',
+      '.........ddddd...dd',
+      '.......dmlhllmdd',
+      'dd....dmlmmammlmd',
+      'dmd..dmlammmmmmlld',
+      'dlmddmmmlmmalllllld',
+      '.dmsmmmmmlmmlmllllld',
+      'dlmddsmmsmmmmllhddhd',
+      'dmd..dsmsmmmmllhdhdhd',
+      'dd....dssmmllllhhhhhd',
+      '.......ddssmmmmlllld',
+      '.........dmddsssssdd',
+      '..........d'
+    ]
+  },
+  {
+    name:'Nerite snail',base:'#c38153',mark:'#f8d27d',face:[17,10],bed:10,fixed:true,
+    rows:[
+      '.......ddddd',
+      '.....ddlaaaadd',
+      '....dlaaddddlad',
+      '...dladdmmmmdlad',
+      '...dadmlaammdmad.d...d',
+      '..dladmaddamdmad.d...d',
+      '..dladmaadamdmsd.d..d',
+      '..dmasdmmaadmsad.dlld',
+      '..dmasdddddmmsadllhlld',
+      '...dmasmmmmmsadlllhhld',
+      '...ddmaaaaassdllllhhld',
+      '..dlllssssssllllhhhld',
+      '.dlllhhhhhhhhhhhhlld',
+      '..dssssmmmmmmmssssdd'
+    ]
+  },
+  {
+    name:'Sea urchin',base:'#946ccd',mark:'#f3b7ff',face:[13,9],bed:11,fixed:true,
+    rows:[
+      '............d',
+      '......d..d..a..d..d',
+      '.......a.m..m..m.a',
+      '....d..dmmdmmdmmd..d',
+      '.....amdmmlammlmdma',
+      '..dd..dmlammlmamlmd..dd',
+      '....mmdmlmmammmlmmdmm',
+      '.....dmmammmmammlmmd',
+      '..aamdmmmsmmlmmlmmmdmaa',
+      '.....dmamsmmmmlmlmmd',
+      '...dmmsmmmmlmmlmmmsmmd',
+      '..d..dmsmmmllmmlmsmd..d',
+      '....amdsmsmmlmmsmsdma',
+      '...d..dmdssmsssmsmd..d',
+      '.....d..dmddmddmd..d',
+      '........d...d...d'
+    ]
+  },
+  {
+    name:'Sea star',base:'#ed927d',mark:'#ffe5a6',face:[13,7],bed:12,fixed:true,
+    rows:[
+      '...........dd',
+      '..........dlld',
+      '..........damd',
+      '.........dmlmmd',
+      '.........dlammd',
+      '...ddddddmlmlmddddd',
+      '..dlmlammamlmlmamllld',
+      '...dmlmlmmmlmlmlmlmd',
+      '....dsmmmmllmllmmmd',
+      '......dmmmlmlmlmd',
+      '......dmlammmmamd',
+      '.....dmlmmsddmmlmd',
+      '.....dammd...dmlmd',
+      '....dlmd......dmald',
+      '....ddd.........ddd'
+    ]
+  }
 ];
 
-// Reveal a rocky-bed resident in the starter school and two as the pond grows.
 const pondSpriteOrder = [0,9,1,10,2,11,3,4,5,6,7,8];
-const importedFishImages = new Map();
-
-function drawImportedFish(canvas, {atlas:[x,y,width,height],image='sea-creatures.png'}) {
-  let source = importedFishImages.get(image);
-  if (!source) {
-    source = document.createElement('img');
-    source.src = new URL(image,document.baseURI).href;
-    importedFishImages.set(image,source);
-  }
-  function draw() {
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const scale = Math.min(54/width,36/height);
-    const w = Math.round(width*scale);
-    const h = Math.round(height*scale);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(source,x,y,width,height,Math.round((canvas.width-w)/2),36-h,w,h);
-  }
-  if (source.complete && source.naturalWidth) draw();
-  else source.addEventListener('load',draw,{once:true});
-}
 
 function drawPixelFish(canvas, index, color, mood) {
   const {rows, face, mark, base:speciesColor} = fishSpriteShapes[index % fishSpriteShapes.length];
@@ -382,13 +714,6 @@ function drawPixelFish(canvas, index, color, mood) {
 
 function createPixelFish(doc, index, color, mood = 'calm') {
   const canvas = doc.createElement('canvas');
-  const sprite = fishSpriteShapes[index % fishSpriteShapes.length];
-  if (sprite.atlas) {
-    canvas.width = 58;
-    canvas.height = 40;
-    drawImportedFish(canvas,sprite);
-    return canvas;
-  }
   canvas.width = 29;
   canvas.height = 20;
   drawPixelFish(canvas,index,color,mood);

@@ -479,7 +479,7 @@
     .metric-grid{grid-template-columns:repeat(2,1fr)}.finish-estimate{align-items:flex-start;flex-direction:column}.finish-estimate span{text-align:left}.current-grid{grid-template-columns:1fr}.task-timer{text-align:left}.plan-task{grid-template-columns:66px 4px 1fr}.plan-task>.plan-actions{grid-column:3}.up-next{grid-template-columns:70px 1fr}.analytics-grid,.settings-grid,.review-lists{grid-template-columns:1fr}.mapping-grid,.mapping-row{grid-template-columns:1fr}.review-grid{grid-template-columns:1fr}
   }
 </style>
-<link rel="stylesheet" href="study-pond.css?v=15"/>
+<link rel="stylesheet" href="study-pond.css?v=17"/>
 </head>
 <body>
 <div id="pond-opening" class="pond-opening" hidden>
@@ -491,7 +491,7 @@
   <button type="button" id="pond-start-dive" hidden>Dive into Fishyy</button>
 </div>
 <script src="fishyy-account.js"></script>
-<script src="pond-scenery.js?v=11"></script>
+<script src="pond-scenery.js?v=12"></script>
 <script>
   (() => {
     const opening = document.getElementById('pond-opening');
@@ -570,7 +570,7 @@
 <details id="pond-shop">
   <summary>Fish shop <span data-pond-balance></span></summary>
   <div class="pond-shop-offers">
-    <p>Spend today’s study hours. Unspent hours expire at midnight.</p>
+    <p>Unused hours carry over. Buy again to grow your school. For decorations, choose a copy and tap Place.</p>
     <ul class="pond-shop-catalogue" data-pond-catalogue aria-label="Pond species"></ul>
   </div>
 </details>
@@ -584,6 +584,13 @@
   </div>
 </section>
 </div>
+<dialog id="pond-arrange" aria-labelledby="pond-arrange-title">
+  <form method="dialog">
+    <div><strong id="pond-arrange-title"></strong><p>Drag, tap a spot or use the arrow keys.</p></div>
+    <button class="pbtn" value="cancel">Cancel</button>
+    <button class="pbtn primary" value="save" autofocus>Save position</button>
+  </form>
+</dialog>
 <div id="plan-app" class="plan-shell" aria-live="polite">
   <section id="plan-today" class="plan-view"></section>
   <section id="plan-calendar" class="plan-view"></section>
@@ -833,9 +840,9 @@
   </div>
 </div>
 
-<script src="fish-colors.js?v=11"></script>
+<script src="fish-colors.js?v=12"></script>
 <!-- Version the pond script when its required HTML changes. -->
-<script src="study-pond.js?v=17"></script>
+<script src="study-pond.js?v=19"></script>
 <script>
 // ── Daily colour system ─────────────────────────────────────────────────────
 // The local calendar date chooses a complete, hand-tuned palette. Consecutive
@@ -2194,7 +2201,7 @@ function buildBowlInPip(pw){
   </style>`;
   const pondStyles = doc.createElement('link');
   pondStyles.rel = 'stylesheet';
-  pondStyles.href = new URL('study-pond.css?v=15',document.baseURI).href;
+  pondStyles.href = new URL('study-pond.css?v=17',document.baseURI).href;
   doc.head.append(pondStyles);
   doc.body.style.background=palette.bg;
   doc.body.innerHTML=`<div id="pip-root">
@@ -2993,6 +3000,24 @@ const PlanApp = (() => {
     }
   }
 
+  // Task scores follow the assigned plan. Pond credit follows actual run
+  // times, including runs that continue or resume on the next day.
+  function pondTaskSeconds(task,day,start,end,now) {
+    const total=focusedSeconds(task,now);
+    const runs=task.timer?.segments;
+    if(!runs?.length)return task.date===day?total:0;
+    let timed=0,within=0;
+    for(const run of runs){
+      if(!run.started_at||(!run.ended_at&&task.timer.state!=='running'))continue;
+      const from=Date.parse(run.started_at),to=run.ended_at?Date.parse(run.ended_at):now;
+      if(!(to>from))continue;
+      timed+=(to-from)/1000;
+      within+=Math.max(0,Math.min(to,end)-Math.max(from,start))/1000;
+    }
+    // Respect downward time corrections and keep untimed additions on the plan date.
+    if(timed>total)return within*total/timed;
+    return within+(task.date===day?total-timed:0);
+  }
   function pondActivity(day) {
     const tasks = tasksOn(day);
     const ids = new Set(tasks.map(task => task.id));
@@ -3011,8 +3036,8 @@ const PlanApp = (() => {
     });
     const legacy = buildCalEvents(calendar).filter(event => event.committed)
       .reduce((sum, event) => sum + Math.max(0, event.endWall - event.startWall) / 1000, 0);
-    const end = keyDate(pondNextDay(day)).getTime();
-    const plan = tasks.reduce((sum, task) => sum + focusedSeconds(task, Math.min(Date.now(), end)), 0);
+    const start=+keyDate(day),end=+keyDate(pondNextDay(day)),now=Date.now();
+    const plan = state.tasks.reduce((sum, task) => sum + pondTaskSeconds(task,day,start,end,now), 0);
     return state.tasks.reduce((activity, task) => {
       const outcome = pondTaskOutcome(task, day);
       activity.completed += outcome.completed;

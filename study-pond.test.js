@@ -36,15 +36,36 @@ test('the shop deducts study credits at the two, three, and five hour prices', (
   assert.equal(buyPondFish(special,fiveHours,'Cherry shrimp'),special);
   const shrimp=buyPondFish(start,fiveHours,'Cherry shrimp');
   assert.equal(shrimp.fish.at(-1),'Cherry shrimp');
-  assert.equal(buyPondFish(shrimp,{seconds:36000},'Cherry shrimp'),shrimp);
-  assert.equal(buyPondFish(start,fiveHours,'Koi'),start);
+  assert.equal(buyPondFish(shrimp,fiveHours,'Cherry shrimp'),shrimp);
+  const pair=buyPondFish(shrimp,{seconds:36000},'Cherry shrimp');
+  assert.equal(pair.spent,36000);
+  assert.equal(pair.fish.filter(name=>name==='Cherry shrimp').length,2);
+  const extra=buyPondFish(start,fiveHours,'Koi');
+  assert.equal(extra.spent,7200);
+  assert.equal(extra.fish.filter(name=>name==='Koi').length,2);
+});
+
+test('duplicate decorations retain individual positions and charges through midnight',()=>{
+  const activity={seconds:18000};
+  const original=buyPondFish(newStudyPond('2026-11-28'),activity,'Clam');
+  original.positions.Clam={x:25,y:73};
+  const pair=buyPondFish(original,activity,'Clam');
+  assert.equal(context.pondCopyKey('Clam',1),'Clam');
+  const second=context.pondCopyKey('Clam',2);
+  assert.notEqual(second,'Clam');
+  pair.positions[second]={x:70,y:80};
+  const next=rollStudyPond(JSON.parse(JSON.stringify(pair)),'2026-11-29',()=>activity);
+  assert.equal(next.fish.filter(name=>name==='Clam').length,2);
+  assert.equal(next.bank,3600);
+  assert.equal(next.positions.Clam.x,25);
+  assert.equal(next.positions[second].x,70);
 });
 
 test('the shop catalogue covers every species with sprite artwork', () => {
   const catalogue = vm.createContext({});
   vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+'\n'+fs.readFileSync('study-pond.js','utf8')+
-    '\nthis.listed = [...POND_STARTERS,...Object.keys(POND_PRICE_HOURS)]; this.drawn = fishSpriteShapes.map(sprite=>sprite.name);',catalogue);
-  assert.equal(catalogue.listed.length,24);
+    '\nthis.listed = Object.keys(POND_PRICE_HOURS); this.drawn = fishSpriteShapes.map(sprite=>sprite.name);',catalogue);
+  assert.equal(catalogue.listed.length,31);
   assert.deepEqual([...catalogue.listed].sort(),[...catalogue.drawn].sort());
 });
 
@@ -52,7 +73,7 @@ test('the shared aquarium assigns surface, diving, and bed habitats', () => {
   const aquarium = vm.createContext({});
   vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+'\n'+fs.readFileSync('pond-scenery.js','utf8')+
     '\nthis.habitats = Object.fromEntries(fishSpriteShapes.map(sprite=>[sprite.name,pondHabitat(sprite)]));',aquarium);
-  assert.equal(Object.keys(aquarium.habitats).length,24);
+  assert.equal(Object.keys(aquarium.habitats).length,31);
   assert.equal(aquarium.habitats['Cherry shrimp'],'surface');
   assert.equal(aquarium.habitats.Nudibranch,'surface');
   assert.equal(aquarium.habitats.Octopus,'diver');
@@ -185,7 +206,7 @@ test('pixel fish use aligned pixels, distinct silhouettes, and distinct expressi
     return pixels;
   }
   const names = sprites.species.filter(species=>species.rows).map(species=>species.name);
-  assert.equal(names.length,12);
+  assert.equal(names.length,sprites.species.length);
   assert.equal(new Set(names).size,names.length);
   const silhouettes = names.map((_,index) => [...render(index,'calm').keys()].sort().join('|'));
   assert.equal(new Set(silhouettes).size,names.length);
@@ -195,42 +216,20 @@ test('pixel fish use aligned pixels, distinct silhouettes, and distinct expressi
   }
 });
 
-test('the imported creatures use distinct crops from their transparent PNGs', () => {
-  const draws=[];
-  let loaded=0;
-  const doc={
-    baseURI:'https://example.test/Fishy-timer/index.html',
-    createElement(type) {
-      if (type==='img') {
-        loaded++;
-        return {complete:true,naturalWidth:1};
-      }
-      return {getContext:()=>({drawImage:(image,...crop)=>draws.push({src:image.src,crop})})};
-    }
-  };
-  const c=vm.createContext({document:doc,URL});
-  vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+
-    '\nthis.sprites=fishSpriteShapes;',c);
-  const imported=c.sprites.filter(sprite=>sprite.atlas);
-  assert.equal(imported.length,12);
-  const beds=imported.filter(sprite=>sprite.bed!==undefined).map(sprite=>sprite.bed);
-  assert.equal(new Set(beds).size,5);
-  for (const sprite of imported) {
-    const index=c.sprites.indexOf(sprite);
-    const canvas=c.createPixelFish(doc,index);
-    assert.equal(canvas.width,58);
-    assert.equal(canvas.height,40);
-    const filename=sprite.image||'sea-creatures.png';
-    const image=fs.readFileSync(filename);
-    assert.equal(image[25],6); // RGBA PNG
-    const width=image.readUInt32BE(16), height=image.readUInt32BE(20);
-    const [x,y,w,h]=sprite.atlas;
-    assert.ok(x>=0&&y>=0&&x+w<=width&&y+h<=height);
-    assert.deepEqual(draws.at(-1).crop.slice(0,4),[x,y,w,h]);
-    assert.equal(draws.at(-1).src,`https://example.test/Fishy-timer/${filename}`);
+test('all pond and shop sprites use the original grid without image resampling',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(fs.readFileSync('fish-colors.js','utf8')+'\nthis.sprites=fishSpriteShapes;',c);
+  const doc={createElement(type){
+    assert.equal(type,'canvas');
+    return {getContext:()=>({fillRect(){}})};
+  }};
+  for(const [i,sprite] of c.sprites.entries()){
+    const canvas=c.createPixelFish(doc,i,sprite.base);
+    assert.equal(canvas.width,29);
+    assert.equal(canvas.height,20);
+    assert.ok(sprite.rows.length<=16 && sprite.rows.every(row=>row.length<=25),sprite.name);
+    assert.ok(sprite.rows[sprite.face[1]][sprite.face[0]]?.match(/[dmslha]/),sprite.name);
   }
-  assert.equal(loaded,6);
-  assert.equal(new Set(draws.map(({src,crop})=>src+crop.slice(0,4).join(','))).size,12);
 });
 
 test('feeding gathers the nearest visible fish and releases them after the snack', () => {
@@ -402,6 +401,68 @@ test('a locked pond can use a pass to recover the lost fish without earning stud
   assert.equal(restored.abandoned,false);
   assert.deepEqual(restored.fish,original.fish);
   assert.equal(restored.loss.length,0);
-  assert.equal(pondSpendableSeconds(restored,activity),600);
+  assert.equal(pondSpendableSeconds(restored,activity),1200);
+  assert.equal(pondSpendableSeconds(restored,activity),pondSpendableSeconds(locked,activity));
   assert.equal(context.excusePondToday(original,{seconds:10800}),original);
+});
+
+test('old shop saves roll over once, with purchases deducted and positions retained',()=>{
+  const legacy={day:'2026-12-31',fish:['Koi','Clam'],spent:7200,fed:1,loss:[],abandoned:false};
+  const day1=rollStudyPond(legacy,'2027-01-01',()=>({seconds:14475}));
+  assert.equal(day1.bank,7275);
+  assert.equal(day1.spent,0);
+  assert.equal(pondSpendableSeconds(day1,{seconds:3600}),10875);
+  const bought=buyPondFish(day1,{seconds:3600},'Clownfish');
+  assert.equal(pondSpendableSeconds(bought,{seconds:3600}),75);
+  bought.positions={Clam:{x:56,y:78}};
+  const day3=rollStudyPond(bought,'2027-01-03',date=>({seconds:date===day1.day?3600:900}));
+  assert.equal(day3.bank,975);
+  assert.deepEqual(day3.positions,bought.positions);
+  assert.equal(day3.abandoned,true);
+  assert.equal(rollStudyPond(day3,day3.day,()=>assert.fail()).bank,975);
+});
+
+test('a large balance cannot satisfy the daily goal or generate food',()=>{
+  const saved={...newStudyPond('2026-11-28'),bank:100000};
+  const activity={seconds:0,completed:0};
+  const day=rollStudyPond(saved,'2026-11-29',()=>activity);
+  assert.equal(day.abandoned,true);
+  assert.equal(day.bank,100000);
+  assert.equal(pondEarnedFood(activity),0);
+});
+
+test('moonlight follows local time with gradual dusk and dawn',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(fs.readFileSync('pond-scenery.js','utf8'),c);
+  const light=(h,m=0)=>c.pondNightLevel(new Date(2026,11,31,h,m));
+  assert.equal(light(12),0);
+  assert.equal(light(18,45),.5);
+  assert.equal(light(20),1);
+  assert.equal(light(0),1);
+  assert.equal(light(6,15),.5);
+  assert.equal(light(7),0);
+});
+
+test('overnight pond credit splits actual runs once and excludes pauses',()=>{
+  const app=fs.readFileSync('index.html','utf8');
+  const c=vm.createContext({});
+  for(const name of ['focusedSeconds','pondTaskSeconds']){
+    const start=app.indexOf('  function '+name+'(');
+    vm.runInContext(app.slice(start,app.indexOf('\n  }',start)+4),c);
+  }
+  const midnight=+new Date(2027,0,1);
+  const iso=minutes=>new Date(midnight+minutes*60000).toISOString();
+  const t={date:'2026-12-31',timer:{state:'running',accumulated_seconds:2700,running_since:iso(30),
+    segments:[{started_at:iso(-30),ended_at:iso(15)},{started_at:iso(30)}]}};
+  const split=()=>[
+    c.pondTaskSeconds(t,t.date,midnight-86400000,midnight,midnight+5400000),
+    c.pondTaskSeconds(t,'2027-01-01',midnight,midnight+86400000,midnight+5400000)
+  ];
+  assert.deepEqual(split(),[1800,4500]);
+  t.timer.state='finished';
+  t.timer.segments[1].ended_at=iso(90);
+  t.timer.accumulated_seconds=6300;
+  assert.deepEqual(split(),[1800,4500]);
+  t.timer.accumulated_seconds+=600;
+  assert.deepEqual(split(),[2400,4500]);
 });

@@ -3,6 +3,8 @@ const POND_PELLET_SECONDS = 30 * 60;
 const POND_STORAGE_KEY = (globalThis.FishyyAccount?.prefix||'')+'fishyy_study_pond_v2';
 const POND_STARTERS = ['Koi','Rainbow trout'];
 const POND_PRICE_HOURS = {
+  'Koi':2,
+  'Rainbow trout':2,
   'Bluegill':2,
   'Zebra danio':2,
   'Bronze corydoras':2,
@@ -24,7 +26,14 @@ const POND_PRICE_HOURS = {
   'Pea puffer':3,
   'Betta':4,
   'Seahorse':5,
-  'Longnose gar':5
+  'Longnose gar':5,
+  'Clownfish':3,
+  'Blue tang':4,
+  'Manta ray':7,
+  'Lantern angler':8,
+  'Nerite snail':1,
+  'Sea urchin':2,
+  'Sea star':2
 };
 
 function pondLocalDay(date = new Date()) {
@@ -43,7 +52,7 @@ function pondEarnedFood(activity) {
 }
 
 function newStudyPond(day) {
-  return {day,fish:[...POND_STARTERS],spent:0,fed:0,loss:[],abandoned:false};
+  return {day,fish:[...POND_STARTERS],bank:0,spent:0,fed:0,loss:[],abandoned:false,positions:{}};
 }
 
 function pondFailure(activity, pond) {
@@ -63,11 +72,17 @@ function recoverStudyPond(pond, activity) {
 }
 
 function pondSpendableSeconds(pond, activity) {
-  return Math.max(0,activity.seconds-pond.spent);
+  return Math.max(0,(pond.bank||0)+activity.seconds-pond.spent);
+}
+
+// The collection is append-only. Keep the first copy's original position key
+// so older saves and their placements work without a migration.
+function pondCopyKey(species,number) {
+  return number===1 ? species : species+'#'+number;
 }
 
 function buyPondFish(pond, activity, species) {
-  if (pond.abandoned || !Object.hasOwn(POND_PRICE_HOURS,species) || pond.fish.includes(species)) return pond;
+  if (pond.abandoned || !Object.hasOwn(POND_PRICE_HOURS,species)) return pond;
   const price = POND_PRICE_HOURS[species]*3600;
   if (pondSpendableSeconds(pond,activity) < price) return pond;
   return {...pond,fish:[...pond.fish,species],spent:pond.spent+price};
@@ -86,6 +101,10 @@ function rollStudyPond(saved, today, readActivity) {
     const failure = pondFailure(activity,pond);
     loss = failure ? (loss.length ? loss : pond.abandoned ? [] : pond.fish) : [];
     const next = newStudyPond(pondNextDay(pond.day));
+    // Bank each closed day exactly once, including partial hours. A missed
+    // goal affects the school but never forfeits an earned balance.
+    next.bank = pondSpendableSeconds(pond,activity);
+    next.positions = pond.positions || {};
     pond = failure ? {...next,loss,abandoned:true,failure,failedDay:pond.day} : {...next,fish:pond.fish};
   }
   return pond;
@@ -173,6 +192,7 @@ const StudyPond = (() => {
   let sendingAlert = false;
   let nextAlertAttempt = 0;
   let alertRegistration;
+  let arranging;
   const sentAlerts = new Set();
   const nextColor = createFishColorCycle();
   const pokeTimers = new WeakMap();
@@ -271,6 +291,7 @@ const StudyPond = (() => {
   function refresh() {
     if (!panel || !readActivity) return;
     const now = new Date();
+    updatePondLight(scene.querySelector('.pond-water'),now);
     const today = pondLocalDay(now);
     const previous = load();
     const activity = readActivity(today);
@@ -300,23 +321,45 @@ const StudyPond = (() => {
       'Pond abandoned. Study for 3 hours today to reopen it.' : failure ?
       'Study for 3 hours total by midnight to keep your pond.' :
       'Daily study goal met. Your pond is safe for today.';
-    const signature=liveFish.join('|');
+    const counts=new Map();
+    const keys=liveFish.map(species=>{
+      const number=(counts.get(species)||0)+1;
+      counts.set(species,number);
+      return pondCopyKey(species,number);
+    });
+    const signature=keys.join('|');
     if (schoolSignature!==signature) {
       const school = scene.querySelector('.pond-school');
-      const existing = new Map([...school.children].map(fish=>[fish.dataset.species,fish]));
-      for (const [species,fish] of existing) if (!liveFish.includes(species)) fish.remove();
-      liveFish.forEach((species,index)=>{
-        if (!existing.has(species)) school.append(makeFish(species,index));
+      const existing = new Map([...school.children].map(fish=>[fish.dataset.copy,fish]));
+      keys.forEach((key,index)=>{
+        if (existing.delete(key)) return;
+        const fish=makeFish(liveFish[index],index);
+        fish.dataset.copy=key;
+        school.append(fish);
       });
+      for (const fish of existing.values()) fish.remove();
       schoolSignature=signature;
     }
+    for (const node of scene.querySelectorAll('[data-habitat="shell"]')) {
+      if (node !== arranging) positionCreature(node,pond.positions?.[node.dataset.copy]);
+    }
     const balance = pondSpendableSeconds(pond,activity);
-    shop.querySelector('[data-pond-balance]').textContent = locked?'Locked':`${Math.floor(balance/3600)}h ${Math.floor(balance/60)%60}m to spend`;
-    for (const {button,species,hours} of shopEntries) {
-      const owned = liveFish.includes(species);
-      button.textContent = owned ? 'Owned' : locked ? (hours?`${hours}h · Locked`:'Locked') : hours ? `Buy · ${hours}h` : 'Starter fish';
-      button.setAttribute('aria-label',owned ? `${species}, owned` : `Buy ${species} for ${hours} study hours`);
-      button.disabled = locked || owned || !hours || balance < hours*3600;
+    shop.querySelector('[data-pond-balance]').textContent = `${Math.floor(balance/3600)}h ${Math.floor(balance/60)%60}m ${locked?'saved':'to spend'}`;
+    for (const {button,species,hours,badge,place,selector} of shopEntries) {
+      const count=counts.get(species)||0;
+      badge.textContent=count?`×${count}`:'';
+      badge.hidden=!count;
+      button.textContent=locked?`${hours}h · Locked`:`Buy · ${hours}h`;
+      button.disabled=locked || balance<hours*3600;
+      if (place) {
+        place.hidden=!count;
+        selector.hidden=count<2;
+        if (selector.options.length!==count) {
+          selector.replaceChildren();
+          for (let i=1;i<=count;i++) selector.add(new Option('#'+i,String(i)));
+          selector.selectedIndex=count-1;
+        }
+      }
     }
     const newlyOverdue = activity.overdue.some(id => !seenOverdue.has(id));
     activity.overdue.forEach(id => seenOverdue.add(id));
@@ -335,6 +378,7 @@ const StudyPond = (() => {
   }
 
   function pokeFish(event) {
+    if (arranging) return;
     if (event.defaultPrevented || event.button !== 0 || document.documentElement.classList.contains('pond-descending')) return;
     if (event.target.closest?.('button,a,input,select,textarea,summary,label,#pond-dock,.app-nav,.side,.timer-content,.plan-view,.panel,.stat-card,.ovl,.plan-modal')) return;
     const school = scene.querySelector('.pond-school');
@@ -388,9 +432,76 @@ const StudyPond = (() => {
     react('happy', `${species} joined the pond!`);
   }
 
+  function positionCreature(node,position) {
+    for (const axis of ['x','y']) {
+      const value=position?.[axis];
+      if (Number.isFinite(value)) node.style.setProperty('--placed-'+axis,value+'%');
+      else node.style.removeProperty('--placed-'+axis);
+    }
+  }
+
+  // Lift the real pond above the planner so a creature is reachable even
+  // when a dashboard card normally covers its resting spot.
+  function arrange(species,number,button) {
+    const key=pondCopyKey(species,number);
+    const node=[...scene.querySelectorAll('[data-habitat="shell"]')].find(n=>n.dataset.copy===key);
+    if (!node || arranging) return;
+    arranging=node;
+    const dialog=document.getElementById('pond-arrange');
+    const toolbar=dialog.querySelector('form');
+    toolbar.querySelector('strong').textContent='Place '+species+' #'+number;
+    const origin=scene.parentNode, sibling=scene.nextSibling;
+    dialog.prepend(scene);
+    node.classList.add('pond-selected');
+    dialog.returnValue='';
+    dialog.showModal();
+    const center=node.getBoundingClientRect();
+    let x=center.left+center.width/2,y=center.top+center.height/2;
+    let draft,drag;
+    function move(px,py) {
+      const box=scene.getBoundingClientRect();
+      const edgeX=node.offsetWidth/2+4, edgeY=node.offsetHeight/2+4;
+      x=Math.max(edgeX,Math.min(box.width-edgeX,px));
+      y=Math.max(edgeY,Math.min(box.height-edgeY,py));
+      draft={x:x*100/box.width,y:y*100/box.height};
+      positionCreature(node,draft);
+    }
+    scene.onpointerdown=e=>{
+      if (!e.isPrimary || e.button!==0) return;
+      scene.setPointerCapture(e.pointerId);
+      const hit=node.contains(e.target);
+      drag={id:e.pointerId,dx:hit?x-e.clientX:0,dy:hit?y-e.clientY:0};
+      if (!hit) move(e.clientX,e.clientY);
+    };
+    scene.onpointermove=e=>{
+      if (drag?.id===e.pointerId) move(e.clientX+drag.dx,e.clientY+drag.dy);
+    };
+    scene.onlostpointercapture=()=>{drag=null;};
+    dialog.onkeydown=e=>{
+      const delta={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+      if (!delta) return;
+      e.preventDefault();
+      const step=e.shiftKey?20:4;
+      move(x+step*delta[0],y+step*delta[1]);
+    };
+    dialog.onclose=()=>{
+      scene.onpointerdown=scene.onpointermove=scene.onlostpointercapture=null;
+      dialog.onkeydown=dialog.onclose=null;
+      origin.insertBefore(scene,sibling);
+      node.classList.remove('pond-selected');
+      arranging=null;
+      const pond=load();
+      if (dialog.returnValue==='save' && draft && !pond.abandoned && pond.fish.filter(name=>name===species).length>=number) {
+        if (!save({...pond,positions:{...pond.positions,[key]:draft}})) say('Could not save the position. Check browser storage.');
+      }
+      refresh();
+      button.focus({preventScroll:true});
+    };
+  }
+
   function renderShopCatalogue() {
     const catalogue = shop.querySelector('[data-pond-catalogue]');
-    for (const species of [...POND_STARTERS,...Object.keys(POND_PRICE_HOURS)]) {
+    for (const [species,hours] of Object.entries(POND_PRICE_HOURS)) {
       const spriteIndex = fishSpriteShapes.findIndex(sprite=>sprite.name===species);
       const sprite = createPixelFish(document,spriteIndex,fishSpriteShapes[spriteIndex].base);
       sprite.setAttribute('aria-hidden','true');
@@ -399,11 +510,29 @@ const StudyPond = (() => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'pond-feed';
+      button.setAttribute('aria-label',`Buy ${species} for ${hours} study hour${hours===1?'':'s'}`);
       button.addEventListener('click',()=>buy(species));
+      const badge=document.createElement('span');
+      badge.className='pond-count';
       const tile = document.createElement('li');
-      tile.append(sprite,name,button);
+      tile.append(sprite,name,badge,button);
+      let place,selector;
+      if (fishSpriteShapes[spriteIndex].fixed) {
+        const controls=document.createElement('div');
+        controls.className='pond-position-controls';
+        selector=document.createElement('select');
+        selector.setAttribute('aria-label',`Choose ${species} to place`);
+        place=document.createElement('button');
+        place.type='button';
+        place.className='pond-feed';
+        place.textContent='Place';
+        place.setAttribute('aria-label','Place '+species);
+        place.addEventListener('click',()=>arrange(species,Number(selector.value),place));
+        controls.append(selector,place);
+        tile.append(controls);
+      }
       catalogue.append(tile);
-      shopEntries.push({button,species,hours:POND_PRICE_HOURS[species]||0});
+      shopEntries.push({button,species,hours,badge,place,selector});
     }
   }
 

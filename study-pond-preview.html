@@ -1,0 +1,870 @@
+<div class="viz-dotted-background" style="padding: 12px 0">
+  <section id="fishyy-preview" aria-labelledby="preview-pond-title" data-mood="calm">
+    <div class="pond-scene" aria-hidden="true">
+      <div class="pond-water"><canvas class="pond-under-art" width="704" height="352"></canvas><div class="pond-school"></div></div>
+    </div>
+    <div class="pond-opening pond-dive" aria-hidden="true">
+      <canvas class="pond-opening-art" width="704" height="352"></canvas>
+      <div class="pond-opening-title"><strong>fishy timer</strong><small>developed by mt kurade</small></div>
+    </div>
+    <div class="preview-foreground">
+      <div class="preview-task"><small>Today · Up next</small><strong>Reading diagnostic</strong></div>
+      <div class="pond-controls">
+      <div class="pond-heading"><h2 id="preview-pond-title">Study pond</h2><span data-time>2h 30m studied today</span></div>
+      <div class="pond-heading"><span data-school>6 fish · 1 food</span><button class="pond-feed" data-action="feed" type="button">Feed fish</button></div>
+      <div class="preview-steps" aria-label="Preview study actions">
+        <button class="pond-feed" data-action="finish" type="button">Finish on time</button>
+        <button class="pond-feed" data-action="study" type="button">Study 30 min</button>
+        <button class="pond-feed" data-action="miss" type="button">Leave task unfinished</button>
+        <button class="pond-feed" data-action="next" type="button">Next day</button>
+      </div>
+      <output aria-live="polite"></output>
+      <details class="preview-catalogue"><summary>See all 12 species</summary><div data-species></div></details>
+      </div>
+    </div>
+  </section>
+</div>
+<style>
+#fishyy-preview {
+  --modal: #f7fefd; --text: #283247; --dim: #4f596c;
+  --acc: #146c65; --acc2: #7ccfc4; --b2: #90bbb6;
+  position: relative; isolation: isolate; overflow: hidden;
+  width: 100%; border: 1px solid var(--b2);
+  margin: 0 auto; font-family: "Times New Roman", serif; color:var(--text);
+}
+.pond-scene {
+  position: relative;
+  height: clamp(132px, 25vh, 208px);
+  overflow: hidden;
+  isolation: isolate;
+  background: #daf6f4;
+}
+
+.pond-water {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #85ced1;
+}
+.pond-under-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+.pond-water::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 8px;
+  background: repeating-linear-gradient(90deg, transparent 0 35px, #e2fff2a0 35px 52px, transparent 52px 70px) left top / 100% 2px no-repeat;
+  animation: pond-shimmer 4s steps(8,end) infinite alternate;
+}
+@keyframes pond-shimmer { to { transform: translateX(24px); opacity: .45; } }
+
+.pond-opening[hidden] { display:none; }
+.pond-opening {
+  position: fixed;
+  z-index: 250;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #80a896;
+  color: #fff8dc;
+  text-align: center;
+}
+.pond-opening-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.pond-opening-title {
+  position: relative;
+  display: grid;
+  gap: .45rem;
+  padding: 1rem;
+  text-shadow: 0 2px 0 #263e38, 0 0 8px #263e38, 0 2px 18px #263e38;
+}
+.pond-opening-title strong { font-size: clamp(2.6rem,11vw,6rem); line-height: 1; }
+.pond-opening-title small { font-size: clamp(.78rem,2.4vw,1rem); letter-spacing: .07em; }
+.pond-opening.pond-dive {
+  animation: pond-dive 2.7s cubic-bezier(.45,.04,.22,1) both;
+}
+
+@keyframes pond-dive {
+  0%, 40% { transform: translateY(0); }
+  100% { transform: translateY(-100%); }
+}
+#fishyy-preview:has(.pond-opening.pond-dive) :is(.pond-scene,.preview-foreground) {
+  animation: preview-pond-arrive 2.7s cubic-bezier(.45,.04,.22,1) both;
+}
+@keyframes preview-pond-arrive {
+  0%,40% { transform: translateY(100%); }
+  100% { transform: translateY(0); }
+}
+
+.pond-fish {
+  position: absolute;
+  z-index: 1;
+  top: var(--fish-depth);
+  left: -62px;
+  width: 58px;
+  height: 40px;
+  animation: pond-swim var(--swim-time) var(--swim-delay) linear infinite;
+}
+.pond-fish:nth-child(even) { animation-direction: reverse; }
+.pond-fish:nth-child(even) .fish-sprite { scale: -1 1; }
+.pond-fish.pond-bottom {
+  top: auto;
+  left: var(--bed-x);
+  bottom: var(--bed-y);
+  transform: translateX(-50%);
+  animation: none;
+}
+.pond-bottom[data-bed="0"] { --bed-x: 25%; --bed-y: 4%; }
+.pond-bottom[data-bed="1"] { --bed-x: 55%; --bed-y: 5%; }
+.pond-bottom[data-bed="2"] { --bed-x: 77%; --bed-y: 4%; }
+.pond-bottom[data-bed="3"] { --bed-x: 40%; --bed-y: 3%; }
+.pond-bottom[data-bed="4"] { --bed-x: 90%; --bed-y: 3%; }
+.pond-fish.pond-feeding { animation-play-state: paused; z-index: 2; }
+.pond-fish.pond-feeding .fish-sprite { scale: var(--feed-face) 1; }
+.fish-sprite { display: none; width: 100%; height: 100%; image-rendering: pixelated; }
+.fish-sprite-calm,.fish-sprite-lost { display: block; }
+#fishyy-preview[data-mood="happy"] .fish-sprite-calm,#fishyy-preview[data-mood="sad"] .fish-sprite-calm { display: none; }
+#fishyy-preview[data-mood="happy"] .fish-sprite-happy { display: block; animation: pond-wiggle .42s steps(3,end) 5 alternate; }
+#fishyy-preview[data-mood="sad"] .fish-sprite-sad { display: block; }
+#fishyy-preview[data-mood="happy"] .pond-bottom .fish-sprite-happy { animation: none; }
+.pond-lost {
+  left: var(--float-left);
+  filter: saturate(.3);
+  opacity: .65;
+  animation: pond-float 3.2s calc(2.3s + var(--float-delay)) ease-out both;
+}
+.pond-lost:nth-child(even) { animation-direction: normal; }
+.pond-food {
+  z-index: 2;
+  position: absolute;
+  left: 52%;
+  top: 4%;
+  border-radius: 0;
+  width: 4px;
+  height: 4px;
+  background: #af6b3e;
+  box-shadow: -11px 5px #bb7542,10px 8px #d39758,1px 11px #a35f3b,-5px 14px #d69f60;
+  animation: pond-food 1.9s ease-out both;
+}
+@keyframes pond-swim {
+  0% { left: calc(-1 * var(--fish-edge,62px)); transform: translateY(0); }
+  26% { transform: translateY(-5px); }
+  50% { transform: translateY(-2px); }
+  74% { transform: translateY(4px); }
+  100% { left: calc(100% + var(--fish-edge,62px)); transform: translateY(0); }
+}
+@keyframes pond-wiggle { to { transform: translateY(-5px) rotate(7deg); } }
+@keyframes pond-float { from { transform: rotate(155deg); } to { top: 8px; transform: rotate(180deg); } }
+@keyframes pond-food {
+  0% { opacity: .2; }
+  30% { opacity: 1; }
+  65%, 78% { top: 47%; opacity: 1; }
+  100% { top: 50%; opacity: 0; }
+}
+
+.pond-controls { padding: .78rem 1rem .85rem; display: grid; gap: .46rem; }
+.pond-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem; }
+.pond-heading h2 { font-size: 1.06rem; margin: 0; }
+.pond-heading span,.pond-copy { font-size: .77rem; color: var(--dim); }
+.pond-heading span { font-variant-numeric: tabular-nums; }
+.pond-controls output { min-height: 1em; font-size: .72rem; color: var(--acc); }
+.pond-feed { border: 1px solid var(--acc); background: var(--acc2); color: var(--text); border-radius: 0; padding: .35rem .55rem; font: inherit; font-size: .72rem; cursor: pointer; text-shadow:none; }
+.pond-feed:hover:not(:disabled) { background: var(--acc); color: white; }
+.pond-feed:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.pond-feed:disabled { opacity: .55; cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pond-fish,#fishyy-preview[data-mood="happy"] .fish-sprite-happy,.pond-food,.pond-water::after { animation: none; }
+  .pond-fish { left: var(--float-left); }
+  .pond-lost { top: 8px; transform: rotate(180deg); }
+}
+#fishyy-preview .pond-scene { position:absolute; inset:0; height:100%; pointer-events:none; }
+#fishyy-preview .pond-under-art { object-fit:fill; }
+#fishyy-preview .pond-opening { position:absolute; z-index:4; }
+#fishyy-preview .preview-foreground { position:relative; z-index:1; display:grid; justify-items:center; align-items:center; grid-template-rows:1fr auto; min-height:390px; gap:1rem; padding:.85rem; }
+#fishyy-preview .preview-task,#fishyy-preview .pond-controls { box-sizing:border-box; }
+#fishyy-preview .pond-controls { justify-self:start; align-self:end; width:min(100%,17.5rem); padding:.3rem 0; gap:.34rem; color:#fff; text-shadow:0 1px 2px #153746,0 0 5px #153746; }
+#fishyy-preview :is(.pond-heading span,.pond-copy,output) { color:inherit; }
+#fishyy-preview .pond-controls output:empty { display:none; }
+#fishyy-preview .preview-task { background:#f7fefdc4; width:min(100%,28rem); display:grid; gap:.3rem; padding:.7rem 1rem; }
+#fishyy-preview .preview-task strong { font-size:1.35rem; }
+#fishyy-preview .preview-steps { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.25rem; }
+#fishyy-preview .preview-steps button { background:var(--modal); }
+#fishyy-preview .preview-steps button:hover { background:var(--acc); color:white; }
+#fishyy-preview .pond-controls output { display:block; min-height:1.3em; }
+#fishyy-preview .preview-catalogue { font-size:.82rem; }
+#fishyy-preview [data-species] { display:grid; grid-template-columns:repeat(auto-fit,minmax(88px,1fr)); gap:.5rem; padding-top:.5rem; }
+#fishyy-preview .preview-catalogue figure { margin:0; display:grid; justify-items:center; text-align:center; gap:.25rem; }
+#fishyy-preview .preview-catalogue canvas { width:58px; height:40px; image-rendering:pixelated; }
+@media (prefers-reduced-motion: reduce) {
+  #fishyy-preview .pond-dive { display:none; animation:none; }
+  #fishyy-preview:has(.pond-opening.pond-dive) :is(.pond-scene,.preview-foreground) { animation:none; }
+}
+</style>
+<script>
+function drawPondArtwork(canvas, underwater) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const W = 176, H = 68;
+  const scaleX = canvas.width / W, scaleY = canvas.height / H;
+  let seed = underwater ? 489 : 121;
+  function random(limit) {
+    seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+    return Math.floor(seed / 4294967296 * limit);
+  }
+  function rect(color,x,y,w,h) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x*scaleX),Math.round(y*scaleY),Math.round(w*scaleX),Math.round(h*scaleY));
+  }
+  function fine(color,x,y,width=1) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x*scaleX),Math.round(y*scaleY),width,1);
+  }
+  function blend(a,b,mix) {
+    const rgb = a.map((value,i)=>Math.round(value+(b[i]-value)*mix));
+    return `rgb(${rgb.join(',')})`;
+  }
+  function wash(top,bottom) {
+    for (let y=0; y<canvas.height; y++) {
+      ctx.fillStyle = blend(top,bottom,y/(canvas.height-1));
+      ctx.fillRect(0,y,canvas.width,1);
+    }
+  }
+  function stone(x,y,w,h,colors) {
+    for (let row=0; row<h; row+=.5) {
+      const edge = Math.floor(w * .96 * Math.pow(Math.abs(2*row/h-1),2.2))/2;
+      const width = w-2*edge;
+      const color = colors[row < h*.28 ? 0 : row < h*.72 ? 1 : 2];
+      rect(color,x+edge,y+row,width,.5);
+      if (width < 5) continue;
+      rect(colors[2],x+edge+width-1,y+row,1,.5);
+      if (row < h*.45) {
+        fine('#f9f4c477',x+edge+1,y+row+.5,2+random(4));
+        fine('#d9dfb45a',x+edge+2+random(width-4),y+row,1+random(3));
+      } else {
+        fine('#254c5140',x+edge+1+random(width-3),y+row+.5,2+random(3));
+      }
+      for (let fleck=0; fleck<Math.max(1,width/13); fleck++) {
+        const left=1+random(width-3);
+        const fleckColor=row < h*.52 ? (random(3) ? colors[1] : '#eef0b63b') : colors[random(2)+1];
+        fine(fleckColor,x+edge+left,y+row,Math.min(1+random(3),width-left-1));
+      }
+    }
+  }
+  function reed(x,y,height,bend,stalk,leaf,light) {
+    for (let step=0; step<height; step++) {
+      const shift = Math.round(2*bend*(step/height)**2)/2;
+      const stemX = x+shift;
+      rect(stalk,stemX,y-step,1,1.5);
+      if (step%5!==2) continue;
+      const width = Math.max(1.5,5.5*(1-step/height))+random(3);
+      for (const side of [-1,1]) {
+        const leafY = y-step+(side===-1 ? -.5 : -2);
+        const tipX = stemX+side*width;
+        rect(leaf,Math.min(tipX,stemX),leafY,width,.5);
+        rect(leaf,Math.min(tipX+side*.5,stemX+side*1.5),leafY-.5,width*.7,.5);
+        rect(light,Math.min(tipX,stemX),leafY-1,width*.5,.5);
+      }
+      fine('#d8f6b65b',stemX,y-step,2);
+    }
+  }
+  function stroke(x,y,width,palette) {
+    let offset=0;
+    for (const [length,rise,color] of palette) {
+      rect(color,x+offset,y+rise,Math.max(1,Math.round(width*length)),1);
+      offset+=Math.round(width*length)+1;
+    }
+  }
+
+  if (underwater) {
+    wash([118,224,217],[42,107,130]);
+    for (let y=0; y<H; y+=1.5) {
+      for(let x=0; x<W; x+=3) fine('#74e4dc2c',x+y%3,y);
+    }
+    for (let y=0; y<H-12; y+=.5) {
+      rect('#baf8df2e', W*.24+y*.42,y,Math.max(3,20-y*.24),.5);
+      rect('#e7ffe326', W*.24+y*.42+3,y,Math.max(2,6-y*.07),.5);
+      rect('#baf8df23', W*.53+y*.32,y,Math.max(2,13-y*.16),.5);
+    }
+    for (let i=0; i<31; i++) {
+      const x=random(W), y=2+random(H-16);
+      fine(i%3 ? '#d2fcf2b0' : '#357c94a0',x,y+.5,1+i%2);
+    }
+    for (let x=4; x<W; x+=12+random(9)) {
+      reed(x,H-5,19+random(34),random(13)-6,'#438f91','#4e9c95','#65b5a6');
+    }
+    rect('#3b7682',0,H-11,W,11);
+    stone(22,H-25,34,22,['#5d989e','#467e89','#366c7c']);
+    stone(103,H-23,46,23,['#55969d','#427d89','#326674']);
+    for (let i=0; i<18; i++) {
+      stone(random(W)-12,H-18+random(17),10+random(25),4+random(10),['#66929a','#527f8d','#376e7c']);
+    }
+    for (const [x,y,w] of [[34,H-10,20],[85,H-11,24],[124,H-10,23],[62,H-8,17],[150,H-8,17]]) {
+      stone(x,y,w,10,['#7aa5a6','#5c8891','#3c7383']);
+    }
+    for (const [position,height,bend] of [[.025,52,6],[.14,35,-6],[.77,48,7],[.90,38,-8],[.965,54,-5]]) {
+      reed(Math.round(W*position),H-4,height,bend,'#256f70','#367e6d','#6eb28a');
+    }
+    for(let i=0;i<25;i++) {
+      rect(i%3===0 ? '#a8bb91' : '#71a4a4',random(W),H-10+random(10),1+random(2),1);
+    }
+    for(let i=0;i<36;i++) {
+      fine(i%2 ? '#d3c9a294' : '#94c5c1a8',random(W)+.5,H-12+random(12)+.5,1+random(3));
+    }
+    for (let i=0; i<7; i++) {
+      stroke(random(W),random(6),12+random(17),[[.38,0,'#d9fff0'],[.22,1,'#b5f8ee']]);
+    }
+    return;
+  }
+
+  wash([180,203,151],[81,147,154]);
+  for (let y=15; y<H; y+=5) {
+    rect('#b9e7cc35', W*.25,y,W*.53,.5);
+    rect('#e4ebc848',W*.34,y+1,W*.18,.5);
+  }
+  for (let i=0;i<30;i++) {
+    const y=random(H), x=random(W);
+    rect(i%2 ? '#b5dcc483' : '#467f8d83', x,y,4+random(20),1);
+  }
+  for(let i=0;i<22;i++) {
+    const x=i*9-5, y=random(11)-3;
+    stone(x,y,9+random(16),6+random(13),['#c5ca95','#89996c','#607757']);
+  }
+  const rocks = [
+    [-9,18,30,21],[12,9,26,18],[33,3,20,13],[124,8,27,14],
+    [149,17,25,20],[158,1,26,21],[-9,H-19,36,24],[20,H-9,28,16],
+    [123,H-15,28,20],[149,H-23,33,29],[166,H-32,27,28]
+  ];
+  rocks.forEach(([x,y,w,h],i) => stone(x*W/176,y,w*W/176,h,
+    i%2 ? ['#d3d1a6','#a2aa7d','#657951'] : ['#dce0ac','#9caf72','#677d55']));
+  for (const [x,y,height,bend] of [[6,18,16,5],[27,15,12,-5],[137,10,12,4],[154,20,19,-6],[170,H-21,18,4],[143,H-12,15,-4],[16,H-5,16,-6]]) {
+    reed(x*W/176,y,height,bend,'#587e46','#7c9e45','#bbcf6d');
+  }
+  for (const [x,y,width] of [[42,24,29],[73,30,37],[95,35,30],[53,49,46],[85,55,36]]) {
+    stroke(x*W/176,y,width*W/176,[[.27,1,'#dbf1d1'],[.28,0,'#e4f6dc'],[.16,-1,'#aadad1']]);
+  }
+  // Short concentric ripples anchor the open water between the banks.
+  for (const [x,y,w] of [[79,32,23],[84,30,14],[88,28,7]]) {
+    rect('#daeacdae',x+3,y,w-6,1);
+    rect('#e9f5d8b0',x,y-1,3,1);
+    rect('#e9f5d8b0',x+w-3,y-1,3,1);
+  }
+  for (let i=0;i<36;i++) {
+    fine(i%3 ? '#c2f0e394' : '#f0eddac0',35+random(103)+.5,23+random(35)+.5,2+random(6));
+  }
+}
+
+function drawPondScenery(panel) {
+  drawPondArtwork(panel.querySelector('.pond-under-art'),true);
+}
+
+function playPondFeeding(panel) {
+  const water = panel.querySelector('.pond-water');
+  const snack = panel.ownerDocument.createElement('span');
+  snack.className = 'pond-food';
+  water.append(snack);
+  setTimeout(() => snack.remove(),1900);
+
+  const bounds = water.getBoundingClientRect();
+  if (!bounds.width || panel.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const target = {x:bounds.left+bounds.width*.52,y:bounds.top+bounds.height*.47};
+  const school = [...water.querySelectorAll('.pond-school .pond-fish:not(.pond-bottom)')].map(fish => {
+    const box = fish.getBoundingClientRect();
+    return {
+      fish, box,
+      distance:Math.hypot(target.x-box.left-box.width/2,target.y-box.top-box.height/2)
+    };
+  }).filter(({box})=>box.right > bounds.left && box.left < bounds.right)
+    .sort((a,b)=>a.distance-b.distance).slice(0,3);
+
+  school.forEach(({fish,box},index) => {
+    if (!fish.animate || fish.classList.contains('pond-feeding')) return;
+    const x = target.x-box.left-box.width/2 + (index-1)*18;
+    const y = target.y-box.top-box.height/2 + index*5;
+    fish.classList.add('pond-feeding');
+    fish.style.setProperty('--feed-face',x<0?'-1':'1');
+    const approach = fish.animate([
+      {translate:'0 0',offset:0},
+      {translate:`${x}px ${y}px`,offset:.62},
+      {translate:`${x}px ${y-3}px`,offset:.76},
+      {translate:'0 0',offset:1}
+    ],{duration:1850,easing:'ease-in-out'});
+    const release = () => {
+      fish.classList.remove('pond-feeding');
+      fish.style.removeProperty('--feed-face');
+    };
+    approach.addEventListener('finish',release,{once:true});
+    approach.addEventListener('cancel',release,{once:true});
+  });
+}
+
+// Cycle through the full palette before repeating a shade within each school.
+const pastelFishColors = [
+  '#d65c89', // pink
+  '#378fca', // sky blue
+  '#b48319', // butter yellow
+  '#8265c6', // lavender
+  '#359873', // mint
+  '#d7754e'  // peach
+];
+
+function createFishColorCycle() {
+  let next = 0;
+  return () => {
+    const color = pastelFishColors[next];
+    next = (next + 1) % pastelFishColors.length;
+    return color;
+  };
+}
+
+// Right-facing silhouettes drawn on a small pixel grid. Each species shares
+// the same shades but has its own fins, markings, and face placement.
+const fishSpriteShapes = [
+  {
+    name:'Koi',
+    base:'#d9b5a6',
+    mark:'#eea15f',
+    face:[18,7],
+    rows:[
+      '...........ddddd.........',
+      '.........dddssssdd.......',
+      '........ddssmmsssdd......',
+      'dd....ddmmmmmmmmmmddd....',
+      'dsdd.ddmmmallmmmaammddd..',
+      'dsssddmmaaaallmaaammmmdd.',
+      '.dssmmmaaaalllmaamllllmd.',
+      '..dsmmmamlhhlllllllhlhld.',
+      '..dsmmmmmlhhlllhlhlhhhld.',
+      '.dssmmmmmmmlllhhhhhhhhld.',
+      'dsssddssssmmmmllhhhhhld..',
+      'dsdd..ddssssmmmmllllld...',
+      'dd......ddssssddddddd....',
+      '.........ddmmdd..........',
+      '...........ddd...........'
+    ]
+  },
+  {
+    name:'Rainbow trout',
+    base:'#6ea6b6',
+    mark:'#f397a6',
+    face:[19,6],
+    rows:[
+      '..............dd.........',
+      '............ddldd........',
+      '...dd.....ddlllsd........',
+      '..dlsdd..ddmllsdd........',
+      '..dllssddmmmmmmmmddd.....',
+      '...dsmmmmmsmmllmmmmddd...',
+      '....dmsmmssmllmslmlllmd..',
+      '...ddmmsmmamaamaaalhlhld.',
+      '..dssmmmmmlllhhhhlhhhhld.',
+      '.dsssddssmllhhhhhhhhhhld.',
+      'ddddd..dssmmmllhhhllldd..',
+      '........ddddssmmllldd....',
+      '...........dlsddddd......',
+      '............ddd..........'
+    ]
+  },
+  {
+    name:'Bluegill',
+    base:'#91a877',
+    mark:'#557c80',
+    face:[19,7],
+    rows:[
+      '..............dddd.......',
+      '.............dssssdd.....',
+      '..........dddmsmmssdd....',
+      'dd.......ddmmlllmmmsdd...',
+      'dsd.....ddmmmmlllmmmmdd..',
+      'dssd...ddmmshmmsmllmmmd..',
+      '.dssddddmmsmmmsmmllmmlld.',
+      '..dssmmmmmmmmmmmmmllhlld.',
+      '..dssmmmmssmmsmamlhhlld.',
+      '.dssddddmsmmsmmllhhhhhld.',
+      'dssd...ddmmsmmllhhhhhhld.',
+      'dsd.....ddssssmlllhhldd..',
+      'dd.......ddssssmmllldd...',
+      '...........ddddddddd.....',
+      '.............dssdd.......',
+      '..............ddd........'
+    ]
+  },
+  {
+    name:'Fantail goldfish',
+    base:'#e89664',
+    mark:'#f4bd68',
+    face:[19,7],
+    rows:[
+      '..dd.........ddd',
+      '.dlsd......ddlsdd',
+      'dlllsd...ddaaassdd',
+      'dlllssd.ddaaaaammddd',
+      '.dllssddaaalmmmmmmmdd',
+      '..dlssdaaallllmmmmllld',
+      '...dssmaaalhllmmmllllld',
+      '...dssmaallhllmmllhhlld',
+      '..dlssdaalllllmlhhhhld',
+      '.dlllssdaalllmlhhhhlld',
+      'dllllsdddaaallllhllld',
+      'dlllsd...ddaaamldddd',
+      '.dlsd......ddmsdd',
+      '..dd.........ddd'
+    ]
+  },
+  {
+    name:'Bronze corydoras',
+    base:'#b49a7d',
+    mark:'#a38a5b',
+    face:[19,7],
+    rows:[
+      '..........dd',
+      '.........dssd',
+      '.........dsssd',
+      'dd......dssssddd',
+      'dld....ddassaaaadddddd',
+      'dlld.ddssaaaaaammlllldd',
+      '.dsddssaassaaammlllllldd',
+      '..dsaassaaaaammlllhhlhld',
+      '...dssaaaassmmllhhhhhhld',
+      '..dssddssssmmllhhhhhhldd',
+      '.dsdd.ddssmmllllhlldddd',
+      'ddd.....dddssssdddd.d',
+      '..........dssd....d..d',
+      '...........dd......d..d'
+    ]
+  },
+  {
+    name:'Kuhli loach',
+    base:'#aa776d',
+    mark:'#e6b373',
+    face:[19,3],
+    rows:[
+      '.................dddd',
+      '..............dddllllld',
+      '.............dalllllllld',
+      '............daallllhhhlld',
+      '............dalshhhhhhlld',
+      '...........dassllhhhhlldd',
+      '...........dassmlhhllddd',
+      'dd........daasddddd',
+      'dld......daassd',
+      'dlld....daasdd',
+      '.dlldddaassdd',
+      '..dsaaasssdd',
+      '...ddddddd'
+    ]
+  },
+  {
+    name:'Discus',
+    base:'#69aab7',
+    mark:'#67cfca',
+    face:[19,7],
+    rows:[
+      '...........ddddddd',
+      '.........ddsssssssdd',
+      '........dssssmmmmssdd',
+      '.......dsmashamashasdd',
+      'dd....dsmalahlalalamlld',
+      'dldd.dsmhlahlalhlalhlldd',
+      'dlsddsmalalhlalalhlhllld',
+      '.dlsdsmhlahlalhlalhlllhd',
+      '..dsdsmalalaalalhhlhhlld',
+      '.dlsdsmhlalhlahlhlhhlld',
+      'dlsddsmalalhlalhlhhldd',
+      'dldd.dsmhlahlalhhlddd',
+      'dd....dsmalalalllddd',
+      '.......dssmmsssddd',
+      '.........ddddddd'
+    ]
+  },
+  {
+    name:'Freshwater angelfish',
+    base:'#c8bad9',
+    mark:'#766595',
+    face:[18,7],
+    rows:[
+      '..........dd',
+      '..........dsdd',
+      '...........dlsdd',
+      '...........dllssdd',
+      'dd.........dlalssddd',
+      'dldd.....ddlalalmmldd',
+      'dllldddddllalalmmllhldd',
+      '.dllsdmllllalalmmlhhlld',
+      '..dsddmllhalalllhhhhldd',
+      '.dllsdmllllalallhhlldd',
+      'dllldddddllalallllldd',
+      'dldd.....ddlalssddd.d',
+      'dd.........dllsd....d',
+      '............dlsd.....d',
+      '.............dd......d',
+      '..............d.......d'
+    ]
+  },
+  {
+    name:'Zebra danio',
+    base:'#9bafd4',
+    mark:'#436f9b',
+    face:[19,7],
+    rows:[
+      '...........ddd',
+      '..........dsssddd',
+      'dd.......dssmmmmsdd',
+      'dld....ddllllmmmmmddd',
+      'dlsddddaaaaaaaaaaaaaldd',
+      '.dllsddllllllllllllhllld',
+      '..dsdddaaaaaaaaaaaaahlld',
+      '..dsdddlllhhhhhhhhhhhhld',
+      '.dllsddaaaaaaaaaaaaahlld',
+      'dlsddddlllllhhhhhhhhldd',
+      'dld....ddssssmmlllddd',
+      'dd.......ddddddddd',
+      '...........ddsd',
+      '............dd'
+    ]
+  },
+  {
+    name:'Cherry shrimp',
+    base:'#e38287',
+    mark:'#b84861',
+    bed:0,
+    face:[17,5],
+    rows:[
+      '...................d...d',
+      '..................d..dd',
+      '.................d.dd',
+      '............ddddddd',
+      'dd.........dslllmmdd',
+      'dld......ddallllhmldd',
+      '.dld...ddaaallllhhlld',
+      '..dsdddamaalllhhhhhld',
+      '...dssmallllhlllhlldd',
+      '....dddllllllllddddd',
+      '......ddsdddsddsdd',
+      '........d.d.d.d..d',
+      '.........d.d...d..d'
+    ]
+  },
+  {
+    name:'Hillstream loach',
+    base:'#b6a17b',
+    mark:'#675a76',
+    bed:1,
+    face:[19,6],
+    rows:[
+      '......ddd...ddd',
+      '.....dald...dladd',
+      'dd..dalladddalald',
+      'dld.dlalalalalaladdddd',
+      'daldsaaaaaalaaalaallldd',
+      '.dsdalaalalalaalalhhldd',
+      '..dsmalallalaalalhhhhld',
+      '..dsdalalaalaaallhhhhld',
+      '.dsddalalllaaalllhhlldd',
+      'dald.ddlalaalllllllddd',
+      'dld...ddaladddallldd',
+      'dd.....dddd...dddd'
+    ]
+  },
+  {
+    name:'Bristlenose pleco',
+    base:'#8a7b77',
+    mark:'#d9c594',
+    bed:2,
+    face:[18,7],
+    rows:[
+      '..........dddddd',
+      '..........dsmmldd',
+      'dd.......dsamaldsd',
+      'dld.....ddsammdssdd.dd',
+      'dlld...ddsmaasssmmmddd',
+      '.dsddddsmamsmmmallmlldd',
+      '..dsmmmamsmamsmlmhllhld',
+      '..dsmmmsmamsmamlhhhhhld',
+      '.dsddssmsmammmllhhhhlld',
+      'dlld..dsmsmmsmallhhlddd',
+      'dld....ddssssmlllldd',
+      'dd.......dddsslddd',
+      '...........dlsdd',
+      '............dd'
+    ]
+  }
+];
+
+// Reveal a rocky-bed resident in the starter school and two as the pond grows.
+const pondSpriteOrder = [0,9,1,10,2,11,3,4,5,6,7,8];
+const swimmingFishIndexes = fishSpriteShapes.flatMap((species,index) => species.bed === undefined ? [index] : []);
+
+function drawPixelFish(canvas, index, color, mood) {
+  const {rows, face, mark, base:speciesColor} = fishSpriteShapes[index % fishSpriteShapes.length];
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  if (index < fishSpriteShapes.length) color = speciesColor;
+  const base = color.slice(1).match(/../g).map(value => parseInt(value, 16));
+  const blend = (target, weight) => {
+    const channels = base.map((value, i) => Math.round(value + (target[i] - value) * weight));
+    return `rgb(${channels.join(',')})`;
+  };
+  const palette = {
+    d:blend([39,31,56],.67), s:blend([47,36,62],.30), m:color,
+    l:blend([255,246,220],.47), h:blend([255,249,225],.82), a:mark
+  };
+  const occupied = (x,y) => Boolean(palette[rows[y]?.[x]]);
+  const pixel = (x,y,fill) => {
+    context.fillStyle = fill;
+    context.fillRect(x+2,y+2,1,1);
+  };
+  // Two discrete outlines keep the sticker-like silhouette crisp on water.
+  for (let y=-2; y<=rows.length+1; y++) {
+    for (let x=-2; x<=26; x++) {
+      if (occupied(x,y)) continue;
+      const ink = occupied(x-1,y) || occupied(x+1,y) || occupied(x,y-1) || occupied(x,y+1);
+      const rim = occupied(x-2,y) || occupied(x+2,y) || occupied(x,y-2) || occupied(x,y+2) ||
+        occupied(x-1,y-1) || occupied(x+1,y-1) || occupied(x-1,y+1) || occupied(x+1,y+1);
+      if (ink || rim) pixel(x,y,ink ? palette.d : '#fff9e9');
+    }
+  }
+  rows.forEach((row,y) => [...row].forEach((shade,x) => {
+    if (palette[shade]) pixel(x,y,palette[shade]);
+  }));
+  const [x,y] = face;
+  const eye = '#30243c';
+  if (mood === 'lost') {
+    [[-1,-1],[1,-1],[0,0],[-1,1],[1,1]].forEach(([dx,dy]) => pixel(x+dx,y+dy,eye));
+    return;
+  }
+  if (mood === 'happy') {
+    pixel(x-1,y,eye); pixel(x,y-1,eye); pixel(x+1,y,eye);
+    pixel(x+2,y+3,eye); pixel(x+3,y+3,eye); pixel(x+3,y+2,eye);
+  } else {
+    pixel(x,y-1,eye); pixel(x+1,y-1,eye); pixel(x,y,eye); pixel(x+1,y,eye);
+    pixel(x,y-1,'#fffcef');
+    pixel(x+2,y+3,eye);
+    if (mood === 'sad') {
+      pixel(x+2,y+2,eye); pixel(x+3,y+3,eye); pixel(x-1,y+2,'#e4fbff');
+    }
+  }
+  pixel(x-2,y+2,'#f397a2');
+  pixel(x-1,y+2,'#f8b6b6');
+}
+
+function createPixelFish(doc, index, color, mood = 'calm') {
+  const canvas = doc.createElement('canvas');
+  canvas.width = 29;
+  canvas.height = 20;
+  drawPixelFish(canvas,index,color,mood);
+  return canvas;
+}
+
+function appendPixelFish(fish, index, color, lost = false) {
+  const spriteIndex = pondSpriteOrder[index % pondSpriteOrder.length] + (index >= pondSpriteOrder.length ? pondSpriteOrder.length : 0);
+  const {bed} = fishSpriteShapes[spriteIndex % fishSpriteShapes.length];
+  if (bed !== undefined && !lost) {
+    const restingSpot = index >= pondSpriteOrder.length ? bed + 3 : bed;
+    fish.classList.add('pond-bottom');
+    fish.dataset.bed = String(restingSpot);
+  }
+  for (const mood of lost ? ['lost'] : ['calm','happy','sad']) {
+    const canvas = createPixelFish(fish.ownerDocument,spriteIndex,color,mood);
+    canvas.className = `fish-sprite fish-sprite-${mood}`;
+    fish.append(canvas);
+  }
+}
+(() => {
+  const pond = document.getElementById('fishyy-preview');
+  drawPondScenery(pond);
+  drawPondArtwork(pond.querySelector('.pond-opening-art'),false);
+  const school = pond.querySelector('.pond-school');
+  const water = pond.querySelector('.pond-water');
+  const speciesGallery = pond.querySelector('[data-species]');
+  fishSpriteShapes.forEach(({name,base},index) => {
+    const item = document.createElement('figure');
+    const sprite = createPixelFish(document,index,base);
+    sprite.setAttribute('aria-hidden','true');
+    const label = document.createElement('figcaption');
+    label.textContent = name;
+    item.append(sprite,label);
+    speciesGallery.append(item);
+  });
+  let minutes = 150;
+  let count = 6;
+  let food = 1;
+  let moodTimer;
+  function fish(index, lost = false) {
+    const el = document.createElement('span');
+    el.className = lost ? 'pond-fish pond-lost' : 'pond-fish';
+    el.style.setProperty('--fish-depth', (16 + index * 23 % 64) + '%');
+    el.style.setProperty('--swim-time', (13 + index * 7 % 14) + 's');
+    el.style.setProperty('--swim-delay', (-4 - index * 3 % 16) + 's');
+    el.style.setProperty('--float-left', (8 + index * 19 % 81) + '%');
+    el.style.setProperty('--float-delay', index * 90 + 'ms');
+    appendPixelFish(el,index,pastelFishColors[index % pastelFishColors.length],lost);
+    return el;
+  }
+  function render() {
+    pond.querySelector('[data-time]').textContent = Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm studied today';
+    pond.querySelector('[data-school]').textContent = count + ' fish · ' + food + ' food';
+    pond.querySelector('[data-action="feed"]').disabled = !count || !food;
+    while (school.children.length < count) school.append(fish(school.children.length));
+    while (school.children.length > count) school.lastElementChild.remove();
+  }
+  function react(mood, message) {
+    pond.dataset.mood = mood;
+    pond.querySelector('output').textContent = message;
+    clearTimeout(moodTimer);
+    moodTimer = setTimeout(() => { pond.dataset.mood = 'calm'; }, 6000);
+  }
+  function dive() {
+    const sky = pond.querySelector('.pond-opening');
+    sky.classList.remove('pond-dive');
+    void sky.offsetWidth;
+    sky.classList.add('pond-dive');
+  }
+  pond.addEventListener('click', event => {
+    const action = event.target.closest('button')?.dataset.action;
+    if (action === 'feed') {
+      if (!food || !count) return;
+      food--;
+      playPondFeeding(pond);
+      react('happy', 'Snack time!');
+    } else if (action === 'finish') {
+      food++;
+      count = Math.min(16, count + 1);
+      react('happy', 'On-time task complete!');
+    } else if (action === 'study') {
+      minutes += 30;
+      food++;
+      if (!count) count = 1;
+      react('calm', minutes >= 180 ? 'You’ve studied enough to keep your fish overnight.' : 'One serving earned.');
+    } else if (action === 'miss') {
+      react('sad', 'The fish are rooting for your next task.');
+    } else if (action === 'next') {
+      dive();
+      if (minutes < 180 && count) {
+        const floating = Array.from({length:count}, (_, i) => fish(i, true));
+        water.append(...floating);
+        setTimeout(() => floating.forEach(item => item.remove()), 7500);
+        count = 0;
+        react('sad', 'The school floated up because yesterday ended with less than 3 hours of study.');
+      } else {
+        react('calm', minutes >= 180 ? 'Your school made it to the next day.' : 'The pond is ready for a new fish.');
+      }
+      minutes = 0;
+      food = 0;
+    }
+    render();
+  });
+  render();
+})();
+</script>
