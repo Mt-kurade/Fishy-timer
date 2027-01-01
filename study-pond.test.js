@@ -450,16 +450,39 @@ test('the moon clears the timer badge and moves continuously through midnight',(
   const c=vm.createContext({});
   vm.runInContext(fs.readFileSync('pond-scenery.js','utf8'),c);
   for(const [width,space] of [[390,89],[1080,315]]){
-    const position=hour=>c.pondMoonPosition(width,740,new Date(2026,11,31,hour),'timer',space);
+    const position=hour=>c.pondLightPosition(width,740,new Date(2026,11,31,hour),'timer',space);
     for(const hour of [18,21,0,3,6]){
       const {x,y,r}=position(hour);
       assert.ok(x-r>0&&x+r<space&&y-r>54);
     }
     assert.ok(position(21).x<position(0).x&&position(0).x<position(3).x);
     assert.ok(position(0).y<position(21).y&&position(0).y<position(3).y);
-    const before=c.pondMoonPosition(width,740,new Date(2026,11,31,23,59),'timer',space);
+    const before=c.pondLightPosition(width,740,new Date(2026,11,31,23,59),'timer',space);
     assert.ok(Math.abs(before.x-position(0).x)<=1);
   }
+});
+
+test('daylight rises toward noon and the water refracts the solar core',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(fs.readFileSync('pond-scenery.js','utf8'),c);
+  const position=hour=>c.pondLightPosition(390,740,new Date(2026,11,31,hour,30),'timer',89,true);
+  const morning=position(7), noon=position(12), evening=position(17);
+  assert.ok(morning.x<noon.x && noon.x<evening.x && evening.x+evening.r<89);
+  assert.ok(morning.y>noon.y && evening.y>noon.y && noon.y-noon.r>54);
+  function sample(time){
+    const frame={width:21,height:21,data:new Uint8ClampedArray(21*21*4)};
+    c.drawSurfaceRipples(frame,null,10,10,10,time);
+    const core=[];
+    for(let y=6;y<=14;y++)for(let x=6;x<=14;x++){
+      const i=4*(y*21+x);
+      core.push(Math.min(...frame.data.slice(i,i+4)));
+    }
+    return core;
+  }
+  const core=sample(0);
+  // Refraction can move the brightest point several pixels off center.
+  assert.ok(Math.max(...core)>230);
+  assert.notDeepEqual(core,sample(2));
 });
 
 test('underwater waves cross the moon, refract its edge and follow it across the pond',()=>{
@@ -471,7 +494,7 @@ test('underwater waves cross the moon, refract its edge and follow it across the
   }
   function frame(x,time) {
     const image={width:64,height:44,data:new Uint8ClampedArray(64*44*4)};
-    c.drawMoonRipples(image,moon,x,22,10,time);
+    c.drawSurfaceRipples(image,moon,x,22,10,time);
     const inside=[],edge=[];
     for(let j=-13;j<=13;j++)for(let i=-13;i<=13;i++){
       const at=((22+j)*64+x+i)*4;

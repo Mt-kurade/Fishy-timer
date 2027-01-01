@@ -120,10 +120,7 @@ function drawPondArtwork(canvas, underwater) {
   if (underwater) staticLayer();
   if (underwater === 'ocean') {
     wash([191,236,236],[103,172,180]);
-    for (let y=0; y<H-9; y++) {
-      rect('#f0fff62e',W*.23+y*.34,y,15-y*.13,1);
-      rect('#edfff321',W*.57+y*.28,y,10-y*.10,1);
-    }
+
     for (const x of [3,12,26,147,163,172]) {
       reed(x,H-8,13+random(23),random(11)-5,'#5c9f9c','#6baca5','#89beb0');
     }
@@ -155,11 +152,7 @@ function drawPondArtwork(canvas, underwater) {
     for (let y=0; y<H; y+=1.5) {
       for(let x=0; x<W; x+=3) fine('#74e4dc2c',x+y%3,y);
     }
-    for (let y=0; y<H-12; y+=.5) {
-      rect('#baf8df2e', W*.24+y*.42,y,Math.max(3,20-y*.24),.5);
-      rect('#e7ffe326', W*.24+y*.42+3,y,Math.max(2,6-y*.07),.5);
-      rect('#baf8df23', W*.53+y*.32,y,Math.max(2,13-y*.16),.5);
-    }
+
     for (let i=0; i<31; i++) {
       const x=random(W), y=2+random(H-16);
       fine(i%3 ? '#d2fcf2b0' : '#357c94a0',x,y+.5,1+i%2);
@@ -244,9 +237,9 @@ function pondNightLevel(date) {
 
 // Use the visible water, leaving room for navigation and the first planner card.
 // Treat 18:00 through 07:00 as one continuous arc across local midnight.
-function pondMoonPosition(width,height,now,layout,timerSpace=width*.3) {
+function pondLightPosition(width,height,now,layout,timerSpace=width*.3,day=false) {
   const hour=now.getHours()+now.getMinutes()/60;
-  const progress=Math.min(1,Math.max(0,((hour<12?hour+24:hour)-18)/13));
+  const progress=Math.min(1,Math.max(0,day?(hour-6.25)/12.5:((hour<12?hour+24:hour)-18)/13));
   const elevation=Math.sin(Math.PI*progress);
   const compact=layout==='bowl';
   const planner=layout==='planner';
@@ -306,7 +299,7 @@ function pondWave(x,y) {
   return (n[c+a]*(1-u)+n[c+b]*u)*(1-v)+(n[d+a]*(1-u)+n[d+b]*u)*v;
 }
 
-function drawMoonRipples(frame,moon,x,y,r,time) {
+function drawSurfaceRipples(frame,moon,x,y,r,time) {
   const pixels=frame.data;
   const w=frame.width,h=frame.height;
   const t=time*.42;
@@ -325,10 +318,10 @@ function drawMoonRipples(frame,moon,x,y,r,time) {
       const strength=.08+Math.min(.18,Math.max(0,v)*.085);
       const sx=Math.round(r*(1+u+strength*(drift+.28*chop)));
       const sy=Math.round(r*(1+v+strength*slope*1.7));
-      const source=(sy*moon.width+sx)*4;
+      const source=moon?(sy*moon.width+sx)*4:0;
       const glint=Math.max(0,1-Math.abs(slope-.24)*5);
       const trough=Math.max(0,Math.min(1,(-slope-.06)*2.7));
-      if(sx>=0 && sy>=0 && sx<moon.width && sy<moon.height && moon.data[source+3]){
+      if(moon && sx>=0 && sy>=0 && sx<moon.width && sy<moon.height && moon.data[source+3]){
         const transmission=1-.34*trough+.16*glint;
         pixels[i]=moon.data[source]*transmission;
         pixels[i+1]=moon.data[source+1]*transmission+8*trough;
@@ -339,6 +332,19 @@ function drawMoonRipples(frame,moon,x,y,r,time) {
         const light=1/(1+distance*.23);
         const fade=Math.max(0,1-distance/100)*Math.max(0,1-v*v/49);
         const highlight=glint*glint*(.55+.45*small)+Math.max(0,slope)*.38;
+        if(!moon){
+          // Sunlight breaks into bright fragments as wave slopes tilt toward us.
+          const dx=u+.16*drift,dy=v+.38*slope;
+          const core=1/(1+12*(dx*dx+dy*dy));
+          const flare=core*(1.7+glint*2-trough*.95);
+          const shine=highlight*(.26+light)+flare;
+          const lit=shine>trough*.52;
+          pixels[i]=lit?156+light*65+flare*120:0;
+          pixels[i+1]=lit?247+flare*18:63;
+          pixels[i+2]=lit?255:88;
+          pixels[i+3]=fade*(lit?shine*240:trough*(45+100*light));
+          continue;
+        }
         const bright=highlight>trough;
         pixels[i]=bright?137+light*105:2;
         pixels[i+1]=bright?201+light*54:20;
@@ -353,7 +359,9 @@ function updatePondLight(water,now=new Date()) {
   const level=pondNightLevel(now);
   let sky=water.querySelector('.pond-moonlight');
   if (water.closest('#pond-background')) document.body.classList.toggle('moonlit-pond',level>=.45);
-  if (!sky && !level) return;
+  // Let each light fade out before the other begins its own arc.
+  const day=level<.5;
+  const intensity=Math.abs(1-2*level);
   if (!sky) {
     sky=water.ownerDocument.createElement('canvas');
     sky.className='pond-moonlight';
@@ -362,51 +370,78 @@ function updatePondLight(water,now=new Date()) {
     ripples.className='pond-ripples';
     sky.after(ripples);
   }
-  sky.style.opacity=level;
+  sky.style.opacity=1;
   const ripples=water.querySelector('.pond-ripples');
-  ripples.style.opacity=level;
+  ripples.style.opacity=intensity;
   water.classList.toggle('moonlit',level>=.45);
-  if (!level || !water.clientWidth || !water.clientHeight) return;
+  if (!water.clientWidth || !water.clientHeight) return;
   const main=water.closest('#pond-background');
   const layout=!main?'bowl':document.body.matches('.plan-mode,.stats-view')?'planner':'timer';
   const scale=water.clientWidth<600?1:1.5;
   const w=Math.round(water.clientWidth/scale),h=Math.round(water.clientHeight/scale);
   const timerSpace=layout==='timer'?document.getElementById('streak-chip')?.getBoundingClientRect().left:undefined;
-  const moon=pondMoonPosition(water.clientWidth,water.clientHeight,now,layout,timerSpace);
-  const x=Math.round(moon.x/scale),y=Math.round(moon.y/scale),r=Math.max(1,Math.round(moon.r/scale));
-  const frame=[w,h,x,y,r].join('/');
+  const light=pondLightPosition(water.clientWidth,water.clientHeight,now,layout,timerSpace,day);
+  const x=Math.round(light.x/scale),y=Math.round(light.y/scale),r=Math.max(1,Math.round(light.r/scale));
+  const frame=[w,h,x,y,r,level].join('/');
   if (sky.dataset.painted===frame) return;
   sky.width=w; sky.height=h;
   const ctx=sky.getContext('2d');
   if (!ctx) return;
   sky.dataset.painted=frame;
+  ctx.globalAlpha=level;
   const wash=ctx.createLinearGradient(0,0,0,h);
   wash.addColorStop(0,'#080f35f2');
   wash.addColorStop(.38,'#10204cdb');
   wash.addColorStop(1,'#020e2bce');
   ctx.fillStyle=wash;
   ctx.fillRect(0,0,w,h);
-  const halo=ctx.createRadialGradient(x,y,r*.85,x,y,r*6);
-  halo.addColorStop(0,'#e3f5ffb0');
-  halo.addColorStop(.09,'#b5dbff60');
-  halo.addColorStop(.38,'#73baff29');
-  halo.addColorStop(1,'#4589fa00');
+  ctx.globalAlpha=intensity;
+  if(day){
+    const depth=ctx.createLinearGradient(0,0,0,h);
+    depth.addColorStop(0,'#00426978');
+    depth.addColorStop(.48,'#00899b44');
+    depth.addColorStop(1,'#00395745');
+    ctx.fillStyle=depth;
+    ctx.fillRect(0,0,w,h);
+  }
+  const halo=ctx.createRadialGradient(x,y,day?0:r*.85,x,y,day?r*9:r*6);
+  const stops=day?[[0,'#ffffef'],[.06,'#fffed8e6'],[.15,'#d3fff8a6'],[.42,'#52fffa59'],[1,'#34eded00']]
+    :[[0,'#e3f5ffb0'],[.09,'#b5dbff60'],[.38,'#73baff29'],[1,'#4589fa00']];
+  for(const [offset,color] of stops)halo.addColorStop(offset,color);
   ctx.fillStyle=halo;
   ctx.fillRect(0,0,w,h);
   // Soft fans of light spread down into the pond below the rippling surface.
   ctx.save();
   ctx.translate(x,y);
+  if(day){
+    // Short starburst glints, with longer shafts below the surface.
+    for(let i=0;i<16;i++){
+      ctx.save();
+      ctx.rotate(i*Math.PI/8+.13*Math.sin(i*7));
+      const reach=r*(i%2?2.4:5.3)*(1+.21*Math.sin(i*4));
+      const ray=ctx.createLinearGradient(0,0,0,reach);
+      ray.addColorStop(0,'#ffffeae0');
+      ray.addColorStop(1,'#ffffed00');
+      ctx.fillStyle=ray;
+      ctx.beginPath();
+      ctx.moveTo(-r*.095,0);
+      ctx.lineTo(0,reach);
+      ctx.lineTo(r*.095,0);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
   for(const [angle,width,alpha] of [[-.59,.12,.07],[-.39,.065,.13],[-.25,.18,.09],
       [-.08,.06,.10],[.11,.13,.12],[.32,.09,.10],[.55,.2,.065]]){
     ctx.save();
     ctx.rotate(angle);
-    const length=Math.min(h,r*19);
+    const length=Math.min(h,r*(day?24:19));
     const beam=ctx.createLinearGradient(0,0,0,length);
-    beam.addColorStop(0,'rgba(171,227,255,'+alpha+')');
-    beam.addColorStop(1,'rgba(83,177,255,0)');
+    beam.addColorStop(0,day?'rgba(244,255,220,'+alpha*3+')':'rgba(171,227,255,'+alpha+')');
+    beam.addColorStop(1,day?'#75fff000':'rgba(83,177,255,0)');
     ctx.fillStyle=beam;
     for(let k=1;k<=5;k++){
-      ctx.globalAlpha=.2;
+      ctx.globalAlpha=intensity*.2;
       ctx.beginPath();
       ctx.moveTo(-r*.3,0);
       ctx.lineTo(-length*width*k/5,length);
@@ -418,12 +453,15 @@ function updatePondLight(water,now=new Date()) {
   }
   ctx.restore();
 
-  // Only animate the patch around the moon. Cache its unbroken disc once.
-  const disc=water.ownerDocument.createElement('canvas');
-  disc.width=disc.height=2*r+1;
-  const lunar=disc.getContext('2d');
-  drawPondMoon(lunar,r,r,r);
-  const moonPixels=lunar.getImageData(0,0,disc.width,disc.height);
+  // Only animate the surface patch. The moon needs a cached crater texture.
+  let moonPixels=null;
+  if(!day){
+    const disc=water.ownerDocument.createElement('canvas');
+    disc.width=disc.height=2*r+1;
+    const lunar=disc.getContext('2d');
+    drawPondMoon(lunar,r,r,r);
+    moonPixels=lunar.getImageData(0,0,disc.width,disc.height);
+  }
   const left=Math.max(0,x-10*r),top=Math.max(0,y-7*r);
   ripples.width=Math.min(w,x+10*r)-left;
   ripples.height=Math.min(h,y+7*r)-top;
@@ -435,7 +473,7 @@ function updatePondLight(water,now=new Date()) {
   const image=rippleContext.createImageData(ripples.width,ripples.height);
   const paint=seconds=>{
     if(ripples.style.opacity==='0')return;
-    drawMoonRipples(image,moonPixels,x-left,y-top,r,seconds);
+    drawSurfaceRipples(image,moonPixels,x-left,y-top,r,seconds);
     rippleContext.putImageData(image,0,0);
   };
   pondRippleFrames.set(water,paint);
