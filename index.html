@@ -146,6 +146,7 @@
     z-index:2;
     border-left:3px solid var(--evt-accent, var(--acc));
     background:var(--evt-bg, var(--s2));
+    background:color-mix(in srgb,var(--evt-bg, var(--s2)) 82%,transparent);
     color:var(--evt-text, var(--text));
     /* No transition on height — grows in real time with the timer */
     transition:none;
@@ -367,7 +368,8 @@
   .day-hours div{height:var(--hour);color:var(--dim);text-align:right;padding:4px 6px 0 0;font-size:.74rem;}
   .day-lane{position:relative;border-left:1px solid var(--b1);}
   .day-block{position:absolute;overflow:hidden;cursor:pointer;text-align:left;border:0;border-left:3px solid var(--ink);border-radius:4px;background:var(--fill);color:#203447;font:normal .84rem/1.2 'Times New Roman',serif;padding:0;}
-  .day-block:hover,.day-block:focus-visible{outline:2px solid var(--ink);z-index:3;}
+  .day-block{background:color-mix(in srgb,var(--fill) 82%,transparent);}
+  .day-block:hover,.day-block:focus-visible{background:var(--fill);outline:2px solid var(--ink);z-index:3;}
   .day-block span{position:absolute;inset:2px 5px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
   .day-block small{display:block;font-size:.76rem;margin-top:2px;}
   .day-break,.day-key i{background:repeating-linear-gradient(135deg,#fff1cd 0 4px,#f4d996 4px 6px);}
@@ -479,7 +481,7 @@
     .metric-grid{grid-template-columns:repeat(2,1fr)}.finish-estimate{align-items:flex-start;flex-direction:column}.finish-estimate span{text-align:left}.current-grid{grid-template-columns:1fr}.task-timer{text-align:left}.plan-task{grid-template-columns:66px 4px 1fr}.plan-task>.plan-actions{grid-column:3}.up-next{grid-template-columns:70px 1fr}.analytics-grid,.settings-grid,.review-lists{grid-template-columns:1fr}.mapping-grid,.mapping-row{grid-template-columns:1fr}.review-grid{grid-template-columns:1fr}
   }
 </style>
-<link rel="stylesheet" href="study-pond.css?v=17"/>
+<link rel="stylesheet" href="study-pond.css?v=18"/>
 </head>
 <body>
 <div id="pond-opening" class="pond-opening" hidden>
@@ -491,7 +493,7 @@
   <button type="button" id="pond-start-dive" hidden>Dive into Fishyy</button>
 </div>
 <script src="fishyy-account.js"></script>
-<script src="pond-scenery.js?v=12"></script>
+<script src="pond-scenery.js?v=13"></script>
 <script>
   (() => {
     const opening = document.getElementById('pond-opening');
@@ -887,7 +889,7 @@ function rgba(hex, alpha) {
 function applyDailyTheme(date = new Date(), root = document.documentElement) {
   const palette = activeDailyPalette(date);
   const vars = {
-    '--bg':palette.bg, '--s1':rgba(palette.surface,.72), '--s2':rgba(palette.accent,.09),
+    '--bg':palette.bg, '--s1':rgba(palette.surface,.62), '--s2':rgba(palette.accent,.09),
     '--b1':rgba(palette.accent,.20), '--b2':rgba(palette.accent,.42),
     '--text':palette.text, '--dim':palette.dim, '--dim2':palette.muted,
     '--acc':palette.accent, '--acc2':palette.accent2, '--red':palette.danger,
@@ -2201,7 +2203,7 @@ function buildBowlInPip(pw){
   </style>`;
   const pondStyles = doc.createElement('link');
   pondStyles.rel = 'stylesheet';
-  pondStyles.href = new URL('study-pond.css?v=17',document.baseURI).href;
+  pondStyles.href = new URL('study-pond.css?v=18',document.baseURI).href;
   doc.head.append(pondStyles);
   doc.body.style.background=palette.bg;
   doc.body.innerHTML=`<div id="pip-root">

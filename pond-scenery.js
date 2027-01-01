@@ -1,6 +1,37 @@
+const pondCurrentFrames = new WeakMap();
+
+// A passing swell reaches neighboring plants in sequence. The flexible tips
+// lag behind the lower stem, while the base stays fixed in the gravel.
+function pondReedOffset(x, height, step, seconds) {
+  if (seconds == null || !step) return 0;
+  const flex=step/height;
+  const phase=seconds*.87-x*.075-flex*1.6;
+  const swell=Math.sin(phase)+.32*Math.sin(phase*1.8+x*.12);
+  return height*.074*flex*flex*swell;
+}
+
 function drawPondArtwork(canvas, underwater) {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  const output = canvas.getContext('2d');
+  if (!output) return;
+  let ctx = output;
+  const layers=[];
+  // Cache the stationary water and rocks separately to keep the rear plants
+  // behind the stones without repainting thousands of details every frame.
+  function staticLayer() {
+    const layer=canvas.ownerDocument.createElement('canvas');
+    layer.width=canvas.width;
+    layer.height=canvas.height;
+    ctx=layer.getContext('2d');
+    layers.push(()=>output.drawImage(layer,0,0));
+  }
+  function finishScene() {
+    ctx=output;
+    const paint=seconds=>{
+      for(const draw of layers)draw(seconds);
+    };
+    pondCurrentFrames.set(canvas,paint);
+    paint(null);
+  }
   const W = 176, H = 68;
   const scaleX = canvas.width / W, scaleY = canvas.height / H;
   let seed = underwater ? 489 : 121;
@@ -48,18 +79,32 @@ function drawPondArtwork(canvas, underwater) {
     }
   }
   function reed(x,y,height,bend,stalk,leaf,light) {
+    // Sample the leaf sizes once so they don't flicker between frames.
+    const widths=[];
+    for(let step=2;step<height;step+=5) widths[step]=Math.max(1.5,5.5*(1-step/height))+random(3);
+    const draw=seconds=>drawReed(x,y,height,bend,stalk,leaf,light,widths,seconds);
+    if (underwater) layers.push(draw);
+    else draw(null);
+  }
+  function drawReed(x,y,height,bend,stalk,leaf,light,widths,seconds) {
+    const stemAt=step=>x+Math.round(2*(bend*(step/height)**2+pondReedOffset(x,height,step,seconds)))/2;
+    let previous=x;
     for (let step=0; step<height; step++) {
-      const shift = Math.round(2*bend*(step/height)**2)/2;
-      const stemX = x+shift;
-      rect(stalk,stemX,y-step,1,1.5);
+      const stemX=stemAt(step);
+      if (seconds==null) rect(stalk,stemX,y-step,1,1.5);
+      else rect(stalk,Math.min(previous,stemX),y-step,1+Math.abs(stemX-previous),1.5);
+      previous=stemX;
       if (step%5!==2) continue;
-      const width = Math.max(1.5,5.5*(1-step/height))+random(3);
+      const width = widths[step];
       for (const side of [-1,1]) {
-        const leafY = y-step+(side===-1 ? -.5 : -2);
-        const tipX = stemX+side*width;
-        rect(leaf,Math.min(tipX,stemX),leafY,width,.5);
-        rect(leaf,Math.min(tipX+side*.5,stemX+side*1.5),leafY-.5,width*.7,.5);
-        rect(light,Math.min(tipX,stemX),leafY-1,width*.5,.5);
+        const flutter=seconds==null?0:Math.round(Math.sin(seconds*1.6-x*.09-step*.14+side)*step/height)*.5;
+        const rise=side===-1 ? .5 : 2;
+        const leafY = y-step-rise;
+        const root=seconds==null?stemX:stemAt(step+rise);
+        const tipX = root+side*width;
+        rect(leaf,Math.min(tipX,root),leafY,width,.5);
+        rect(leaf,Math.min(tipX+side*.5,root+side*1.5),leafY-.5+flutter,width*.7,Math.max(.5,.5-flutter));
+        rect(light,Math.min(tipX,root),leafY-1+flutter,width*.5,.5);
       }
       fine('#d8f6b65b',stemX,y-step,2);
     }
@@ -72,6 +117,7 @@ function drawPondArtwork(canvas, underwater) {
     }
   }
 
+  if (underwater) staticLayer();
   if (underwater === 'ocean') {
     wash([191,236,236],[103,172,180]);
     for (let y=0; y<H-9; y++) {
@@ -81,6 +127,7 @@ function drawPondArtwork(canvas, underwater) {
     for (const x of [3,12,26,147,163,172]) {
       reed(x,H-8,13+random(23),random(11)-5,'#5c9f9c','#6baca5','#89beb0');
     }
+    staticLayer();
     for (let x=0; x<W; x+=2) {
       const ridge = H-12 + Math.round(2*Math.sin(x/15));
       rect('#b6ccaa',x,ridge,2,H-ridge);
@@ -100,7 +147,7 @@ function drawPondArtwork(canvas, underwater) {
         rect(color,x+offset,61-height*.8,1.5,height*.4);
       }
     }
-    return;
+    return finishScene();
   }
 
   if (underwater) {
@@ -120,6 +167,7 @@ function drawPondArtwork(canvas, underwater) {
     for (let x=4; x<W; x+=12+random(9)) {
       reed(x,H-5,19+random(34),random(13)-6,'#438f91','#4e9c95','#65b5a6');
     }
+    staticLayer();
     rect('#3b7682',0,H-11,W,11);
     stone(22,H-25,34,22,['#5d989e','#467e89','#366c7c']);
     stone(103,H-23,46,23,['#55969d','#427d89','#326674']);
@@ -144,7 +192,7 @@ function drawPondArtwork(canvas, underwater) {
     for (let i=0; i<7; i++) {
       stroke(random(W),random(6),12+random(17),[[.38,0,'#d9fff0'],[.22,1,'#b5f8ee']]);
     }
-    return;
+    return finishScene();
   }
 
   wash([180,203,151],[81,147,154]);
@@ -301,6 +349,20 @@ function watchPondLife(water) {
   const win = water.ownerDocument.defaultView;
   const school = water.querySelector('.pond-school');
   const reducedMotion = win.matchMedia('(prefers-reduced-motion: reduce)');
+  const canvas=water.querySelector('.pond-under-art');
+  let currentTimer;
+  function syncCurrent() {
+    win.clearInterval(currentTimer);
+    if (reducedMotion.matches) {
+      pondCurrentFrames.get(canvas)?.(null);
+    } else if (!water.ownerDocument.hidden) {
+      // Twelve frames per second matches the stepped pixel animation.
+      currentTimer=win.setInterval(()=>pondCurrentFrames.get(canvas)?.(win.performance.now()/1000),1000/12);
+    }
+  }
+  reducedMotion.addEventListener('change',syncCurrent);
+  water.ownerDocument.addEventListener('visibilitychange',syncCurrent);
+  syncCurrent();
   let nextBubble = 0;
   let lastGreeting = 0;
   const timer = win.setInterval(() => {
@@ -336,7 +398,12 @@ function watchPondLife(water) {
       break;
     }
   },850);
-  return () => win.clearInterval(timer);
+  return () => {
+    win.clearInterval(timer);
+    win.clearInterval(currentTimer);
+    reducedMotion.removeEventListener('change',syncCurrent);
+    water.ownerDocument.removeEventListener('visibilitychange',syncCurrent);
+  };
 }
 
 function mountPondShowcase(water) {

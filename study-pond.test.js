@@ -431,6 +431,21 @@ test('a large balance cannot satisfy the daily goal or generate food',()=>{
   assert.equal(pondEarnedFood(activity),0);
 });
 
+test('the pond current bends tips in sequence and leaves the roots anchored',()=>{
+  const c=vm.createContext({});
+  vm.runInContext(fs.readFileSync('pond-scenery.js','utf8'),c);
+  const sway=c.pondReedOffset;
+  assert.equal(sway(15,50,49,null),0);
+  const tips=[];
+  for(let second=0;second<20;second++){
+    assert.equal(sway(15,50,0,second),0);
+    assert.ok(Math.abs(sway(15,50,5,second))<.05);
+    tips.push(sway(15,50,49,second));
+  }
+  assert.ok(Math.min(...tips)<-2 && Math.max(...tips)>2);
+  assert.notEqual(sway(15,50,49,1),sway(40,50,49,1));
+});
+
 test('moonlight follows local time with gradual dusk and dawn',()=>{
   const c=vm.createContext({});
   vm.runInContext(fs.readFileSync('pond-scenery.js','utf8'),c);

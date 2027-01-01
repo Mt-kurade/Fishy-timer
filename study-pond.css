@@ -98,7 +98,8 @@ body:is([data-pond-condition="warning"],[data-pond-condition="neglected"],[data-
   padding: clamp(1rem, 4vw, 2rem);
   text-shadow: 0 0 2px var(--modal), 0 0 6px var(--modal);
 }
-.app .side { background: var(--modal); }
+.app .side { background: var(--s1); }
+.app .side .lap-item { background:color-mix(in srgb,var(--modal) 30%,transparent); }
 .plan-view.on { padding: clamp(.8rem,2vw,1.6rem); }
 body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 
@@ -379,7 +380,7 @@ body.stats-view #stats-page { max-width: 86rem; margin: 0 auto; }
 :is(#pip-body,#bowl-root):has(.moonlit) .clock { color:#effaff; text-shadow:0 1px 5px #101e37; }
 .moonlit .pond-life-fish[data-species="Lantern angler"] { filter:drop-shadow(0 0 6px #7affd9); }
 body.moonlit-pond:not([data-pond-condition="abandoned"]) {
-  --bg:#101e37; --s1:#172b47; --s2:#1e3858; --modal:#12253e; --field:#112239;
+  --bg:#101e37; --s1:rgba(23,43,71,.77); --s2:#1e3858; --modal:#12253e; --field:#112239;
   --text:#eef6ff; --acc:#a9e6ed; --acc2:#26566b; --dim:#c3d5e8; --dim2:#aec5df;
   --b1:#34526c; --b2:#587998; --red:#ff9ea4; color-scheme:dark;
 }
