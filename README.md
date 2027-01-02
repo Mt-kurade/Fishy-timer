@@ -3,11 +3,8 @@
 A study timer with a little pixel pond. Pick a task, hit **Start**, and let the fish keep you company. The time you spend studying earns you more fish.
 
 <p align="center">
-  <img src="docs/pond-day.png" width="49%" alt="Sunlight ripples through turquoise water behind the Fishyy stopwatch and pixel fish">
-  <img src="docs/pond-night.png" width="49%" alt="Moonlight falls across the same pond as a little blue fish sleeps beside the timer">
+  <img src="docs/pond.gif" width="100%" alt="Pixel fish swim through swaying pond grass while sunlight shimmers through the ripples above a clam and a sea star.">
 </p>
-
-<p align="center"><em>Same pond, a few hours later.</em></p>
 
 [Start studying](#your-first-session) · [See Today](#whats-on-for-today) · [Visit the fish shop](#a-pond-of-your-own) · [Get the spreadsheet prompt](#bring-your-own-timetable) · [Save and sync](#save-and-sync)
 
@@ -49,6 +46,13 @@ See how the purple block on the right is a little shorter? That's the 25 minutes
 If you stop to make tea, hit **Pause**. When you come back and resume, the break shows up as stripes inside the same block. Only the minutes you worked count toward focus time.
 
 ## A pond of your own
+
+<p align="center">
+  <img src="docs/pond-day.png" width="49%" alt="Sunlight ripples through turquoise water behind the Fishyy stopwatch and pixel fish">
+  <img src="docs/pond-night.png" width="49%" alt="Moonlight falls across the same pond as a little blue fish sleeps beside the timer">
+</p>
+
+<p align="center"><em>Same pond, a few hours later.</em></p>
 
 You start with a koi and a rainbow trout. Sunlight moves across the water, the grass sways, and the pond slowly turns deep blue as evening settles in. The light follows your device's clock, with dusk from 6 to 7:30 pm and dawn from 5:30 to 7 am.
 
