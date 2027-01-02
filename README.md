@@ -221,3 +221,11 @@ The optional `calendar-worker.mjs` handles Google's [authorization code flow](ht
 4. In Data, enable remembering, save and connect. If Google only grants temporary access, disconnect and reconnect to grant offline access. External OAuth apps in [Testing](https://developers.google.com/identity/protocols/oauth2#expiration) typically receive seven-day refresh tokens for Calendar. Revocation, expiration or changing the Worker key requires connecting again.
 
 </details>
+
+## A little note on ownership
+
+Fishyy is free to use for personal study and non-commercial teaching. Feel free to explore the code, tinker with a private copy or send a friend a link to this repo.
+
+Please get written permission before selling or monetising Fishyy, publishing your own version or using the fish art in another project. The [full license](LICENSE) covers the details, including what you can do with the artwork.
+
+© 2026 Mt-kurade. All rights reserved except as described in the license.

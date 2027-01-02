@@ -359,6 +359,9 @@
   body.plan-mode>.app,body.plan-mode>#stats-page{display:none!important;}
   .plan-view{display:none;max-width:980px;margin:0 auto;}
   .plan-view.on{display:block;}
+  .license-footer{width:fit-content;max-width:100%;margin:1.5rem auto 0;padding:.5rem .8rem;background:var(--modal);color:var(--text);text-align:center;font-size:.78rem;line-height:1.6;}
+  .license-footer a{color:inherit;text-underline-offset:.15em;}
+  @media(max-width:600px){.license-footer a{display:block;padding:.4rem;}}
   .day-compare{scroll-margin-top:4rem;margin-top:1rem;border:1px solid var(--b1);background:var(--s1);--hour:96px;}
   .day-scroll{height:min(60vh,540px);overflow:auto;scrollbar-color:var(--b2) var(--s1);}
   .day-head,.day-track{display:grid;grid-template-columns:3.2rem repeat(2,minmax(0,1fr));}
@@ -600,6 +603,10 @@
   <section id="plan-analytics" class="plan-view"></section>
   <section id="plan-import" class="plan-view"></section>
   <section id="plan-settings" class="plan-view"></section>
+  <footer class="license-footer">
+    © 2026 Mt-kurade · Free for personal study.
+    <a href="https://github.com/Mt-kurade/Fishy-timer/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License and permissions</a>
+  </footer>
 </div>
 <div id="plan-modal" class="plan-modal"><div id="plan-modal-box" class="plan-modal-box"></div></div>
 <div id="toast-plan" class="toast-plan"></div>
